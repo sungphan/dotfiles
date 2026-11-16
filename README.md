@@ -294,6 +294,7 @@ WezTerm and Ghostty are apps: on macOS check `/Applications` rather than
 | `Alt-h/j/k/l` | Move between panes; in a Neovim pane the keys go to Neovim, which moves between its splits and then on into tmux ([smart-splits](https://github.com/smart-splits-nvim/smart-splits.nvim), `@pane-is-vim`) |
 | `C-a \` / `C-a -` | Split right / down (same folder) |
 | `C-a c` | New window (same folder) |
+| `C-a g` | Open a Lazygit popup in the current pane directory (requires Lazygit) |
 | `C-a h/j/k/l` | Resize pane (repeatable) |
 | `C-a m` | Zoom pane |
 | `C-a [` then `v` … `y` | Copy mode: select and copy to the clipboard |

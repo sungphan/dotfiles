@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
 # Now-playing text for the tmux status bar (catppuccin "music" module).
-# Prints "<state> <title> – <artist> m:ss/m:ss", or nothing when idle.
+# Prints "<state> <title> – <artist> [m:ss/m:ss] with a progress fill", or nothing when idle.
 # macOS 15.4+ needs media-control (brew install media-control); older macOS
 # and Linux can use nowplaying-cli / playerctl.
 
 MAX_LEN=${TMUX_MUSIC_MAX_LEN:-35}
 # tmux runs this with a minimal environment; count characters, not bytes,
 # so Vietnamese titles are never cut in the middle of a letter.
-export LC_ALL=${LC_ALL:-en_US.UTF-8}
+charmap=$(locale charmap 2>/dev/null)
+if [[ $charmap != UTF-8 ]]; then
+  for utf8_locale in C.UTF-8 en_US.UTF-8; do
+    if [[ $(LC_ALL=$utf8_locale locale charmap 2>/dev/null) == UTF-8 ]]; then
+      export LC_ALL=$utf8_locale
+      charmap=UTF-8
+      break
+    fi
+  done
+fi
 
 fmt_time() {
-  local s=${1%.*}
-  [[ $s =~ ^[0-9]+$ ]] || return
+  local s=$1
   printf '%d:%02d' $((s / 60)) $((s % 60))
 }
 
@@ -40,15 +48,29 @@ fi
 
 text=$title
 [[ -n $artist ]] && text="$text – $artist"
-if ((${#text} > MAX_LEN)); then
+if [[ $charmap == UTF-8 ]] && ((${#text} > MAX_LEN)); then
   text="${text:0:MAX_LEN-1}…"
 fi
 
 [[ $playing == true ]] && state="󰐊" || state="󰏤"
 
-time=""
-e=$(fmt_time "$elapsed")
-d=$(fmt_time "$duration")
-[[ -n $d && $d != 0:00 ]] && time=" ${e:-0:00}/$d"
+# Keep track metadata from being interpreted as tmux formats or styles.
+text="$state $text"
+elapsed=${elapsed%.*}
+duration=${duration%.*}
+if [[ $duration =~ ^[0-9]+$ ]] && ((10#$duration > 0)); then
+  [[ $elapsed =~ ^[0-9]+$ ]] || elapsed=0
+  elapsed=$((10#$elapsed))
+  duration=$((10#$duration))
+  ((elapsed > duration)) && elapsed=$duration
+  text="$text [$(fmt_time "$elapsed") / $(fmt_time "$duration")]"
+  filled=$((${#text} * elapsed / duration))
+  if [[ $charmap == UTF-8 ]] && ((filled > 0)); then
+    played=${text:0:filled}
+    remaining=${text:filled}
+    printf '#[fg=#11111b,bg=#f5c2e7]%s#[fg=#cdd6f4,bg=#313244]%s' "${played//#/##}" "${remaining//#/##}"
+    exit 0
+  fi
+fi
 
-printf '%s %s%s' "$state" "$text" "$time"
+printf '%s' "${text//#/##}"
