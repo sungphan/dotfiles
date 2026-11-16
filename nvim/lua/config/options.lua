@@ -10,6 +10,22 @@ if vim.g.sungp_breadcrumbs == nil then
     vim.g.sungp_breadcrumbs = not vim.g.sungp_low_spec
 end
 
+-- Neovim 0.12's built-in message/cmdline UI (ui2, still experimental upstream)
+-- instead of noice.nvim. On by default; set `vim.g.sungp_ui2 = false` in
+-- local.lua to go back to noice. The cmdline stays at the bottom (no floating
+-- popup), 'cmdheight' is 0 and messages show in a small transient window;
+-- `g<` / :messages open the pager. Older Neovim falls back to noice.
+vim.g.sungp_ui2 = vim.g.sungp_ui2 ~= false
+if vim.g.sungp_ui2 then
+    local ok, ui2 = pcall(require, "vim._core.ui2")
+    if ok then
+        ui2.enable({ msg = { targets = "msg" } })
+        vim.o.cmdheight = 0
+    else
+        vim.g.sungp_ui2 = false -- older Neovim: keep noice
+    end
+end
+
 -- This configuration does not use the legacy Node, Perl, or Ruby remote
 -- providers. Disabling them avoids platform-specific health warnings and
 -- does not affect regular Lua plugins or external formatters/LSP servers.

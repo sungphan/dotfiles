@@ -216,6 +216,8 @@ return {
     },
     {
         "folke/noice.nvim",
+        -- Skipped (but kept installed) when the built-in ui2 is enabled.
+        cond = not vim.g.sungp_ui2,
         event = "VeryLazy",
         dependencies = {
             "MunifTanjim/nui.nvim",

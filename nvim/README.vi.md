@@ -162,6 +162,7 @@ Sao chép `lua/config/local.example.lua` thành `lua/config/local.lua`. File nà
 | `vim.g.sungp_inlay_hints = true` | `false` | Tự bật gợi ý kiểu/tham số của LSP (`Space ci` theo buffer) |
 | `vim.g.sungp_copilot = false` | `true` | Tắt hẳn Copilot (`Space uA` bật/tắt gợi ý) |
 | `vim.g.sungp_animations = true` | `false` | Hiệu ứng cho thông báo |
+| `vim.g.sungp_ui2 = false` | `true` | Dùng Noice (dòng lệnh nổi) thay cho ui2 có sẵn của Neovim 0.12 |
 | `vim.g.sungp_bigfile_lines` / `_line_length` | `10000` / `2000` | Ngưỡng file lớn (và > 1 MiB) |
 | `vim.g.autoformat_timeout_ms` | `1000` | Thời gian chờ format khi lưu |
 | `vim.g.python3_host_prog` | không đặt | Bật lại Python provider (đang tắt vì không plugin nào cần) |
@@ -182,12 +183,14 @@ Dracula và Solarized Osaka.
   (latte, day, dawn, lotus, light) luôn có nền riêng để dễ đọc.
 - Khi nền trong suốt, đường thụt lề và số dòng được làm sáng hơn để không chìm
   vào nền terminal trong suốt.
-- Cửa sổ nổi, danh sách chọn, menu gợi ý, Noice, which-key, Trouble dùng chung
+- Cửa sổ nổi, danh sách chọn, menu gợi ý, which-key, Trouble (và Noice nếu bật) dùng chung
   một kiểu nền và viền cho mọi theme.
 
-Thành phần giao diện: dashboard và thông báo Snacks, dòng lệnh Noice, Lualine
-(nhánh Git/diff lấy từ Gitsigns, tiến trình LSP, server đang chạy, venv
-Python), Bufferline, breadcrumb Dropbar, viền khối và đường thụt lề hlchunk,
+Thành phần giao diện: dashboard và thông báo Snacks, ui2 có sẵn của Neovim
+0.12 cho dòng lệnh và thông báo (`cmdheight=0`, thông báo hiện ở khung nhỏ góc
+dưới, `g<` / `:messages` mở trình xem; đặt `vim.g.sungp_ui2 = false` để dùng lại
+Noice), Lualine (nhánh Git/diff lấy từ Gitsigns, tiến trình LSP, đang ghi macro,
+server đang chạy, venv Python), Bufferline, breadcrumb Dropbar, viền khối và đường thụt lề hlchunk,
 render-markdown, gập code nvim-ufo.
 
 ## Phím tắt
@@ -199,8 +202,9 @@ nhóm phím, hoặc tìm mọi phím bằng `Space fk`.
 
 | Phím | Chức năng |
 | --- | --- |
-| `Alt+h/j/k/l` | Chuyển cửa sổ (cả khi đang ở terminal) |
-| `Ctrl+Mũi tên` | Đổi kích thước cửa sổ |
+| `Alt+h/j/k/l` | Chuyển cửa sổ, tới mép thì sang pane tmux bên cạnh (cả khi đang ở terminal) |
+| `Ctrl+Mũi tên` | Kéo kích thước về phía đó (pane tmux nếu đã ở mép Neovim) |
+| `Space wh/wj/wk/wl` | Đổi chỗ buffer với cửa sổ bên đó |
 | `Esc` | Xoá tô sáng tìm kiếm |
 | `n` / `N`, `Ctrl+d` / `Ctrl+u` | Tìm tiếp và cuộn nửa trang, giữ ở giữa màn hình |
 | `Space j` / `Space k` | Chuyển dòng hoặc vùng chọn xuống / lên |
@@ -449,8 +453,8 @@ Python tự dùng `.venv` của dự án; chỉnh mức kiểm tra kiểu cho t�
 | Mảng | Plugin |
 | --- | --- |
 | Lõi | lazy.nvim, snacks.nvim, mini.nvim (ai, splitjoin, move, bracketed), plenary, nui |
-| Giao diện | 14 theme, lualine, bufferline, noice, which-key, dropbar, hlchunk, render-markdown, nvim-web-devicons |
-| Tìm kiếm / file | fzf-lua, grug-far, neo-tree, oil, grapple, quicker |
+| Giao diện | 14 theme, lualine, bufferline, noice (chỉ khi `vim.g.sungp_ui2 = false`), which-key, dropbar, hlchunk, render-markdown, nvim-web-devicons |
+| Tìm kiếm / file | fzf-lua, grug-far, neo-tree, oil, grapple, quicker, smart-splits (+ backend tmux) |
 | Chỉnh sửa | flash, nvim-surround, multicursor.nvim, nvim-autopairs, ts-comments, nvim-ts-autotag, dial, yanky, nvim-ufo, inc-rename |
 | Code | nvim-treesitter (main) + textobjects, nvim-lspconfig, mason (+ lspconfig, tool-installer, nvim-dap), blink.cmp, friendly-snippets, conform, nvim-lint, lazydev, SchemaStore, tiny-code-action, trouble, todo-comments |
 | Ngôn ngữ | go.nvim, nvim-jdtls, venv-selector |

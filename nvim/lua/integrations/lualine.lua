@@ -39,6 +39,13 @@ vim.api.nvim_create_autocmd("LspProgress", {
     end,
 })
 
+-- Macro recording ("recording @q"). Noice shows it in its mini view; with
+-- ui2 and 'cmdheight' 0 nothing else would.
+local function macro_recording()
+    local reg = vim.fn.reg_recording()
+    return reg ~= "" and ("󰑋 @" .. reg) or ""
+end
+
 local function python_venv()
     if vim.bo.filetype ~= "python" then
         return ""
@@ -93,6 +100,7 @@ require("lualine").setup({
             },
         },
         lualine_x = {
+            { macro_recording, color = "DiagnosticError" },
             lsp_progress,
             python_venv,
             lsp_clients,

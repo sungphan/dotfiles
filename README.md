@@ -3,8 +3,8 @@
 ![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white) ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black) ![WezTerm](https://img.shields.io/badge/WezTerm-4E49EE?logo=wezterm&logoColor=white) ![tmux](https://img.shields.io/badge/tmux-1BB91F?logo=tmux&logoColor=white) ![zsh](https://img.shields.io/badge/zsh-F15A24?logo=zsh&logoColor=white) ![Neovim](https://img.shields.io/badge/Neovim-57A143?logo=neovim&logoColor=white) ![Catppuccin](https://img.shields.io/badge/theme-Catppuccin%20Mocha-cba6f7)
 
 My terminal setup: **WezTerm → tmux → zsh → Neovim**, with fzf, bat, eza,
-delta and yazi wired together. bat, eza, fzf, delta and WezTerm share the
-Catppuccin Mocha palette; the tmux status bar uses Tokyo Night (storm).
+delta and yazi wired together. Everything — WezTerm, Ghostty, tmux, Neovim,
+fzf, bat, eza and delta — shares the Catppuccin Mocha palette.
 
 - [📦 What is in here](#-what-is-in-here)
 - [📋 Requirements](#-requirements)
@@ -23,7 +23,7 @@ Catppuccin Mocha palette; the tmux status bar uses Tokyo Night (storm).
 | ------------ | ------------------------------------------------ | --------------------- |
 | 🖥️ `wezterm/`   | Main terminal; opens/attaches tmux session `sungp` | `~/.config/wezterm` |
 | 👻 `ghostty/`   | Alternative terminal, same look/keys as WezTerm | `~/.config/ghostty`   |
-| 🪟 `tmux/`      | `.tmux.conf` — prefix `C-a`, TPM plugins         | `~`                   |
+| 🪟 `tmux/`      | `.tmux.conf` — prefix `C-a`, TPM plugins; `~/.config/tmux/` status scripts | `~`                   |
 | 🐚 `zsh/`       | `.zshrc` — Oh My Zsh, Powerlevel10k, fzf, aliases | `~`                  |
 | 📝 `nvim/`      | Neovim config ([its own README](nvim/README.md)) | `~/.config/nvim`      |
 | 🌿 `gitconfig/` | `.gitconfig` — delta, nvimdiff, gh login, LFS    | `~`                   |
@@ -57,7 +57,11 @@ Catppuccin Mocha palette; the tmux status bar uses Tokyo Night (storm).
 Ctrl-R history search comes from `fzf --zsh`, no extra plugin.
 
 🔌 **tmux plugins** (installed by [TPM](https://github.com/tmux-plugins/tpm)
-automatically): tmux-sensible, tokyo-night-tmux.
+automatically): tmux-sensible, [catppuccin/tmux](https://github.com/catppuccin/tmux)
+v2, tmux-battery. The status bar also shows the song that is playing
+(`tmux/.config/tmux/scripts/music.sh`): on macOS 15.4+ it needs
+`media-control` and `jq` (`brew install media-control jq`); older macOS can use
+`nowplaying-cli`, Linux `playerctl`. With none of them the block just hides.
 
 ➕ **Optional**: WezTerm or Ghostty, yazi, git-lfs, fastfetch, thefuck, lazygit,
 lazydocker. Each one only backs an alias or command of its own.
@@ -151,9 +155,9 @@ sudo pacman -S --needed zsh tmux git stow fzf fd ripgrep bat eza zoxide \
 
 ### 📝 Linux notes
 
-- tmux copy mode pipes to `pbcopy` (macOS). On Linux the copy still reaches
-  the system clipboard through OSC 52 (`set-clipboard on`); or change
-  `pbcopy` in `.tmux.conf` to `wl-copy` / `xclip -selection clipboard`.
+- tmux copies go to the terminal through OSC 52 (`set-clipboard external`),
+  so they reach the system clipboard on macOS and Linux alike, also over SSH,
+  as long as the terminal allows OSC 52 (WezTerm and Ghostty do).
 - `.zshrc` sets `PNPM_HOME` to a macOS path; harmless elsewhere, edit it if
   you use pnpm on Linux.
 
@@ -224,7 +228,8 @@ exec zsh               # reload; Powerlevel10k runs its wizard the first time
 ```
 
 - **tmux**: TPM clones itself on first start. If the plugins are missing,
-  press `C-a I` inside tmux.
+  press `C-a I` inside tmux, then `C-a r` to reload. If upgrading from Tokyo
+  Night with TPM already installed, follow the same steps to load Catppuccin.
 - **Neovim**: if you linked it with Stow, install the tools listed under
   [Neovim requirements](nvim/README.md#requirements), run
   `sh ~/.config/nvim/bin/check-environment.sh`, then open `nvim` to install
@@ -286,7 +291,7 @@ WezTerm and Ghostty are apps: on macOS check `/Applications` rather than
 
 | Keys | What it does |
 | ---- | ------------ |
-| `Alt-h/j/k/l` | Move between panes; inside Neovim the keys go to Neovim |
+| `Alt-h/j/k/l` | Move between panes; in a Neovim pane the keys go to Neovim, which moves between its splits and then on into tmux ([smart-splits](https://github.com/smart-splits-nvim/smart-splits.nvim), `@pane-is-vim`) |
 | `C-a \` / `C-a -` | Split right / down (same folder) |
 | `C-a c` | New window (same folder) |
 | `C-a h/j/k/l` | Resize pane (repeatable) |

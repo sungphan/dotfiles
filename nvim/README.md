@@ -179,6 +179,7 @@ everything else and is ignored by Git.
 | `vim.g.sungp_inlay_hints = true` | `false` | Show LSP inlay hints on attach (`Space ci` per buffer) |
 | `vim.g.sungp_copilot = false` | `true` | Disable Copilot entirely (`Space uA` toggles suggestions) |
 | `vim.g.sungp_animations = true` | `false` | Animated notifications |
+| `vim.g.sungp_ui2 = false` | `true` | Use Noice (floating command line) instead of Neovim 0.12's built-in ui2 |
 | `vim.g.sungp_bigfile_lines` / `_line_length` | `10000` / `2000` | Large-file thresholds (also > 1 MiB) |
 | `vim.g.autoformat_timeout_ms` | `1000` | Format-on-save timeout |
 | `vim.g.python3_host_prog` | unset | Re-enable the Python provider (off; no plugin needs it) |
@@ -200,11 +201,14 @@ VS Code, Dracula and Solarized Osaka.
   background so they stay readable.
 - With a transparent background, indent guides and line numbers are lifted
   towards the Comment colour so they stay visible on translucent terminals.
-- Floats, pickers, completion, Noice, which-key and Trouble share one surface
+- Floats, pickers, completion, which-key and Trouble (and Noice, when enabled) share one surface
   and border style across themes.
 
-UI pieces: Snacks dashboard and notifier, Noice command line, Lualine (Git
-branch/diff from Gitsigns, LSP progress, active servers, Python venv),
+UI pieces: Snacks dashboard and notifier, Neovim's built-in ui2 for the
+command line and messages (`cmdheight=0`, messages in a small corner window,
+`g<` / `:messages` open the pager; `vim.g.sungp_ui2 = false` brings Noice
+back), Lualine (Git branch/diff from Gitsigns, LSP progress, macro recording,
+active servers, Python venv),
 Bufferline, Dropbar breadcrumbs, hlchunk block outlines and indent guides,
 render-markdown, nvim-ufo folds.
 
@@ -217,8 +221,9 @@ see every group, or search all mappings with `Space fk`.
 
 | Key | Action |
 | --- | --- |
-| `Alt+h/j/k/l` | Move between windows (also from a terminal) |
-| `Ctrl+Up/Down/Left/Right` | Resize the window |
+| `Alt+h/j/k/l` | Move between windows and on into tmux panes (also from a terminal) |
+| `Ctrl+Up/Down/Left/Right` | Resize towards that side (the tmux pane at Neovim's edge) |
+| `Space wh/wj/wk/wl` | Swap the buffer with the window on that side |
 | `Esc` | Clear search highlight |
 | `n` / `N`, `Ctrl+d` / `Ctrl+u` | Search and half-page scroll, centred |
 | `Space j` / `Space k` | Move line or selection down / up |
@@ -469,8 +474,8 @@ type-checking level per project in `pyproject.toml`
 | Area | Plugins |
 | --- | --- |
 | Core | lazy.nvim, snacks.nvim, mini.nvim (ai, splitjoin, move, bracketed), plenary, nui |
-| UI | 14 themes, lualine, bufferline, noice, which-key, dropbar, hlchunk, render-markdown, nvim-web-devicons |
-| Search / files | fzf-lua, grug-far, neo-tree, oil, grapple, quicker |
+| UI | 14 themes, lualine, bufferline, noice (only with `vim.g.sungp_ui2 = false`), which-key, dropbar, hlchunk, render-markdown, nvim-web-devicons |
+| Search / files | fzf-lua, grug-far, neo-tree, oil, grapple, quicker, smart-splits (+ tmux backend) |
 | Editing | flash, nvim-surround, multicursor.nvim, nvim-autopairs, ts-comments, nvim-ts-autotag, dial, yanky, nvim-ufo, inc-rename |
 | Code | nvim-treesitter (main) + textobjects, nvim-lspconfig, mason (+ lspconfig, tool-installer, nvim-dap), blink.cmp, friendly-snippets, conform, nvim-lint, lazydev, SchemaStore, tiny-code-action, trouble, todo-comments |
 | Languages | go.nvim, nvim-jdtls, venv-selector |
