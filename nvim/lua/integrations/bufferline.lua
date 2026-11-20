@@ -2,10 +2,21 @@ local M = require("helper.utils")
 local bufferline = M.safe_require("bufferline")
 if bufferline then
     bufferline.setup({
-        highlights = {
-            background = { bg = "none" },
-            fill = { bg = "none" },
-        },
+        highlights = function()
+            local highlights = {
+                background = { bg = "none" },
+                fill = { bg = "none" },
+            }
+            if not vim.api.nvim_get_hl(0, { name = "Normal", link = false }).bg then
+                local bg = vim.api.nvim_get_hl(0, { name = "CursorLine", link = false }).bg
+                    or vim.api.nvim_get_hl(0, { name = "NormalFloat", link = false }).bg
+                local fg = bg and string.format("#%06x", bg) or "#1e1e2e"
+                highlights.separator = { fg = fg }
+                highlights.separator_visible = { fg = fg }
+                highlights.separator_selected = { fg = fg }
+            end
+            return highlights
+        end,
         options = {
             style_preset = {
                 bufferline.style_preset.no_italic,

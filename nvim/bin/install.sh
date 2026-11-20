@@ -49,6 +49,12 @@ case "${login_shell##*/}" in
     *) profiles=("$HOME/.profile") ;;
 esac
 for profile in "${profiles[@]}"; do
+    if [[ -L $profile ]]; then
+        if ! grep -Fqx "$shellenv_line" "$profile" 2>/dev/null; then
+            printf 'Linked profile %s: add this line manually if needed:\n%s\n' "$profile" "$shellenv_line"
+        fi
+        continue
+    fi
     touch "$profile"
     if ! grep -Fqx "$shellenv_line" "$profile"; then printf '\n%s\n' "$shellenv_line" >> "$profile"; fi
 done
@@ -89,4 +95,4 @@ export SUNGP_INSTALL_PATH="$data_dir/nvim-config/toolchain/node_modules/tree-sit
 nvim --headless -u NONE -i NONE -l "$config_dir/bin/bootstrap.lua" --plugins
 nvim --headless -u NONE -i NONE -l "$config_dir/bin/bootstrap.lua"
 printf '\nInstalled. Open Neovim: %s/bin/nvim .\n' "$brew_prefix"
-printf 'Open a new terminal to use nvim from PATH. Bash/zsh startup files have been configured.\n'
+printf 'Open a new terminal to use nvim from PATH.\n'

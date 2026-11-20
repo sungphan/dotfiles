@@ -19,7 +19,6 @@
 -- vim.g.sungp_transparent = false        -- start opaque; Space uT toggles and remembers
 -- vim.g.sungp_indent_guide_hl = "Comment" -- or "#585b70"; colour of indent guides
 -- vim.g.sungp_diagnostic_lines = false   -- no full diagnostic under the cursor line (Space uv)
--- vim.g.sungp_ui2 = false                -- use noice instead of the built-in ui2 (floating cmdline)
 -- Theme: pick with Space ut (remembered); edit config/theme.lua M.name for the default.
 -- vim.g.sungp_copilot = false          -- no Copilot (Space uA toggles suggestions)
 -- vim.g.sungp_inlay_hints = true       -- show LSP inlay hints on attach (Space ci toggles per buffer)

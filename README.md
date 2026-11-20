@@ -158,8 +158,8 @@ sudo pacman -S --needed zsh tmux git stow fzf fd ripgrep bat eza zoxide \
 - tmux copies go to the terminal through OSC 52 (`set-clipboard external`),
   so they reach the system clipboard on macOS and Linux alike, also over SSH,
   as long as the terminal allows OSC 52 (WezTerm and Ghostty do).
-- `.zshrc` sets `PNPM_HOME` to a macOS path; harmless elsewhere, edit it if
-  you use pnpm on Linux.
+- zsh respects `PNPM_HOME`. On Linux it defaults to `$XDG_DATA_HOME/pnpm`
+  or `~/.local/share/pnpm`.
 
 ## 🐚 Shell, Oh My Zsh and plugins
 
