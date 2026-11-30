@@ -19,13 +19,6 @@
     helper =
     helper = !gh auth git-credential
 
-# ── Git LFS (written by `git lfs install`) ──────────────────────────────────
-[filter "lfs"]
-    clean = git-lfs clean -- %f
-    smudge = git-lfs smudge -- %f
-    process = git-lfs filter-process
-    required = true
-
 # ── Diffs: delta (theme from bat/themes, run `bat cache --build`) ───────────
 [interactive]
     diffFilter = delta --color-only

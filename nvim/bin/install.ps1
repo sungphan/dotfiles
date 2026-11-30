@@ -49,25 +49,38 @@ if (Test-Path (Join-Path $configDir '.git')) {
     $origin = & git -C $configDir remote get-url origin
     $reuse = $LASTEXITCODE -eq 0 -and $origin -match 'github\.com[:/]sung2708/nvim-config(\.git)?$'
 }
-if ($reuse) {
-    if (-not (Test-Path (Join-Path $configDir 'bin\bootstrap.lua'))) { throw 'Update this checkout to include bin/bootstrap.lua, then rerun.' }
-} else {
-    $staging = Join-Path (Split-Path $configDir -Parent) ('nvim-install-' + [guid]::NewGuid())
-    Invoke-Native git @('clone', 'https://github.com/sung2708/nvim-config.git', $staging)
-    if (-not (Test-Path (Join-Path $staging 'bin\bootstrap.lua'))) { throw 'Repository does not contain the installer yet.' }
-    if (Test-Path $configDir) {
-        $backup = $configDir + '.backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid()
-        Move-Item $configDir $backup
-        Write-Host "Previous config: $backup"
+$backup = $null
+try {
+    if ($reuse) {
+        if (-not (Test-Path (Join-Path $configDir 'bin\bootstrap.lua'))) { throw 'Update this checkout to include bin/bootstrap.lua, then rerun.' }
+    } else {
+        $staging = Join-Path (Split-Path $configDir -Parent) ('nvim-install-' + [guid]::NewGuid())
+        Invoke-Native git @('clone', 'https://github.com/sung2708/nvim-config.git', $staging)
+        if (-not (Test-Path (Join-Path $staging 'bin\bootstrap.lua'))) { throw 'Repository does not contain the installer yet.' }
+        if (Test-Path $configDir) {
+            $backup = $configDir + '.backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid()
+            Move-Item $configDir $backup
+            Write-Host "Previous config: $backup"
+        }
+        Move-Item $staging $configDir
     }
-    Move-Item $staging $configDir
-}
 
-$toolchain = Join-Path $dataDir 'nvim-config\toolchain'
-Invoke-Native npm.cmd @('install', '--prefix', $toolchain, '--no-audit', '--no-fund', '--save-exact', 'tree-sitter-cli@0.26.11')
-$env:PATH = "$toolchain\node_modules\tree-sitter-cli;$toolchain\node_modules\.bin;$env:PATH"
-$env:SUNGP_INSTALL_PATH = "$toolchain\node_modules\tree-sitter-cli;$toolchain\node_modules\.bin;$env:SUNGP_INSTALL_PATH"
-# No Python remote plugins are used, so no pynvim provider is installed.
-Invoke-Native nvim @('--headless', '-u', 'NONE', '-i', 'NONE', '-l', (Join-Path $configDir 'bin\bootstrap.lua'), '--plugins')
-Invoke-Native nvim @('--headless', '-u', 'NONE', '-i', 'NONE', '-l', (Join-Path $configDir 'bin\bootstrap.lua'))
+    $toolchain = Join-Path $dataDir 'nvim-config\toolchain'
+    Invoke-Native npm.cmd @('install', '--prefix', $toolchain, '--no-audit', '--no-fund', '--save-exact', 'tree-sitter-cli@0.26.11')
+    $env:PATH = "$toolchain\node_modules\tree-sitter-cli;$toolchain\node_modules\.bin;$env:PATH"
+    $env:SUNGP_INSTALL_PATH = "$toolchain\node_modules\tree-sitter-cli;$toolchain\node_modules\.bin;$env:SUNGP_INSTALL_PATH"
+    # No Python remote plugins are used, so no pynvim provider is installed.
+    Invoke-Native nvim @('--headless', '-u', 'NONE', '-i', 'NONE', '-l', (Join-Path $configDir 'bin\bootstrap.lua'), '--plugins')
+    Invoke-Native nvim @('--headless', '-u', 'NONE', '-i', 'NONE', '-l', (Join-Path $configDir 'bin\bootstrap.lua'))
+} catch {
+    if ($backup -and (Test-Path -LiteralPath $backup)) {
+        if (Test-Path -LiteralPath $configDir) {
+            $failed = $configDir + '.install-failed-' + [guid]::NewGuid()
+            Move-Item -LiteralPath $configDir -Destination $failed
+        }
+        Move-Item -LiteralPath $backup -Destination $configDir
+        Write-Host "Restored previous config: $configDir"
+    }
+    throw
+}
 Write-Host 'Installed. Open a new terminal and run: nvim .'

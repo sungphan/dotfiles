@@ -35,7 +35,9 @@ Chạy **một lệnh cho hệ điều hành của bạn** bằng tài khoản t
 root). Bộ cài dùng Homebrew trên macOS/Linux và Scoop trên Windows, sao lưu
 config cũ thành `nvim.backup-<thời-gian>`, cài plugin đúng phiên bản đã khoá,
 rồi cài language server, công cụ và parser Treesitter. Cần internet, vài phút
-và vài GB ổ đĩa. Chạy lại đúng lệnh đó để cài tiếp nếu bị gián đoạn.
+và vài GB ổ đĩa. Nếu cài đặt lỗi sau khi thay cấu hình, bộ cài khôi phục cấu
+hình cũ và giữ checkout mới ở `nvim.install-failed-*`. Chạy lại đúng lệnh đó
+để thử lại.
 
 ### macOS
 
@@ -406,8 +408,19 @@ File được format khi lưu (Java format ngay sau khi lưu để lưu vẫn nh
 
 Trong chat: `Enter` hoặc `Ctrl+s` để gửi, `q` dừng, `ga` đổi model, `?` xem
 mọi phím của chat, `#{buffer}` thêm file đang mở, `/file` và `/buffer` chọn
-ngữ cảnh, `Space aP` dán ảnh từ clipboard. Cần `codex` và `codex-acp` trong
+ngữ cảnh, `Space aP` dán ảnh từ clipboard. Dùng `Space ap` để mở `/file`
+và chọn ảnh trên máy.
+Cần `codex` và `codex-acp` trong
 `PATH` (chạy `codex login` một lần nếu dùng nhà cung cấp ChatGPT).
+
+`/fetch` và công cụ `fetch_webpage` dùng MarkItDown. Cài bằng
+`uv tool install markitdown` và kiểm tra `markitdown` có trong `PATH`.
+
+`:CodeCompanion` mặc định dùng Copilot để chỉnh sửa inline. Thêm
+`adapter=codex` vào prompt inline để dùng Codex ACP cho yêu cầu đó.
+
+Để xem diễn tiến của subagent Codex, cần `codex-acp` 2.4.0 trở lên. Nhấn `K`
+trên dòng subagent để xem, hoặc `Space aa` → **Subagents** trong chat để mở danh sách.
 
 ### Phím theo ngôn ngữ
 

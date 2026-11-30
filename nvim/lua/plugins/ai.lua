@@ -106,7 +106,7 @@ end
 return {
     {
         "olimorris/codecompanion.nvim",
-        version = "^19.0.0",
+        version = "^20.4.0",
         cmd = {
             "CodeCompanion",
             "CodeCompanionActions",
@@ -403,7 +403,7 @@ return {
                         },
                         file = {
                             keymaps = {
-                                modes = { n = "<leader>af" },
+                                modes = { n = { "<leader>af", "<leader>ap" } },
                             },
                             opts = {
                                 provider = "fzf_lua",
@@ -415,14 +415,6 @@ return {
                             },
                             opts = {
                                 provider = "fzf_lua",
-                            },
-                        },
-                        image = {
-                            keymaps = {
-                                modes = { n = "<leader>ap" },
-                            },
-                            opts = {
-                                provider = "snacks",
                             },
                         },
                         mcp = {
@@ -479,8 +471,7 @@ return {
                 action_palette = {
                     provider = "snacks",
                     opts = {
-                        -- Inline prompt-library entries need an HTTP adapter; show the
-                        -- ACP-safe chat replacements defined above instead.
+                        -- Prefer the custom selection prompts over bundled presets.
                         show_preset_prompts = false,
                     },
                 },

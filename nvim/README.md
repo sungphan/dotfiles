@@ -35,8 +35,10 @@ Run **one command for your system** as your regular user (not root). The
 installer uses Homebrew on macOS/Linux and Scoop on Windows, backs up an
 existing config as `nvim.backup-<timestamp>`, installs plugins at the locked
 versions, then installs language servers, tools and Treesitter parsers. It
-needs internet access, several minutes and a few GB of disk space. Rerun the
-same command to resume an interrupted install.
+needs internet access, several minutes and a few GB of disk space. If setup
+fails after replacing an existing config, the installer restores the old config
+and keeps the new checkout as `nvim.install-failed-*`. Rerun the same command
+to retry.
 
 ### macOS
 
@@ -425,8 +427,18 @@ Files are formatted on save (Java right after saving, so saving stays fast).
 
 In a chat: `Enter` or `Ctrl+s` sends, `q` stops, `ga` changes the model, `?`
 lists every chat key, `#{buffer}` adds the current file, `/file` and `/buffer`
-pick context, `Space aP` pastes a clipboard image. Requires `codex` and
+pick context, and `Space aP` pastes a clipboard image. Use `Space ap` to
+open `/file` and select an image on disk. Requires `codex` and
 `codex-acp` on `PATH` (`codex login` once for a ChatGPT-backed provider).
+
+`/fetch` and the `fetch_webpage` tool use MarkItDown. Install it with
+`uv tool install markitdown` and make sure `markitdown` is on `PATH`.
+
+`:CodeCompanion` uses Copilot for inline edits by default. Include
+`adapter=codex` in an inline prompt to use Codex ACP for that request.
+
+Codex subagent transcripts require `codex-acp` 2.4.0 or newer. Press `K` on a
+subagent line to open its transcript. In chat, `Space aa` → **Subagents** lists them.
 
 ### Language-specific keys
 

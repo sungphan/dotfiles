@@ -1,7 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 staging=''
-trap 'if [[ -n $staging && -d $staging ]]; then rm -rf -- "$staging"; fi' EXIT
+backup=''
+finish() {
+    local result=$?
+    if ((result != 0)) && [[ -n $backup && ( -e $backup || -L $backup ) ]]; then
+        local failed="$config_dir.install-failed-${backup##*.backup-}"
+        if [[ ! -e $config_dir && ! -L $config_dir ]] || mv "$config_dir" "$failed"; then
+            if mv "$backup" "$config_dir"; then
+                printf 'Restored previous config: %s\n' "$config_dir" >&2
+            fi
+        fi
+    fi
+    if [[ -n $staging && -d $staging ]]; then rm -rf -- "$staging"; fi
+    return "$result"
+}
+trap finish EXIT
 trap 'printf "Installation failed at line %s. Fix the error above and rerun.\n" "$LINENO" >&2' ERR
 
 [[ $(id -u) != 0 ]] || { echo 'Run as your regular user, not root.' >&2; exit 1; }
@@ -94,5 +108,6 @@ export SUNGP_INSTALL_PATH="$data_dir/nvim-config/toolchain/node_modules/tree-sit
 # the config keeps the Python provider off for faster .py startup.
 nvim --headless -u NONE -i NONE -l "$config_dir/bin/bootstrap.lua" --plugins
 nvim --headless -u NONE -i NONE -l "$config_dir/bin/bootstrap.lua"
+backup=''
 printf '\nInstalled. Open Neovim: %s/bin/nvim .\n' "$brew_prefix"
 printf 'Open a new terminal to use nvim from PATH.\n'

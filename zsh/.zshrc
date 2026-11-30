@@ -98,12 +98,17 @@ function fuck {
 
 # Yazi: `y` opens yazi and cd's into the folder you were in when you quit.
 unalias y 2>/dev/null; function y {
-  local tmp cwd
-  tmp="$(mktemp -t "yazi-cwd.XXXXXX")"
-  yazi "$@" --cwd-file="$tmp"
-  IFS= read -r -d '' cwd < "$tmp"
-  [[ -n "$cwd" && "$cwd" != "$PWD" ]] && cd "$cwd"
+  local tmp cwd result=0
+  tmp="$(mktemp -t "yazi-cwd.XXXXXX")" || return
+  yazi "$@" --cwd-file="$tmp" || result=$?
+  if ((result == 0)); then
+    IFS= read -r -d '' cwd < "$tmp"
+    if [[ -n "$cwd" && "$cwd" != "$PWD" ]]; then
+      cd "$cwd" || result=$?
+    fi
+  fi
   rm -f -- "$tmp"
+  return "$result"
 }
 
 # Bun completions

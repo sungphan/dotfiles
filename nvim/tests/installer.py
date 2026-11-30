@@ -41,7 +41,7 @@ fi''')
         self.stub('python3', '''mkdir -p "$3/bin"
 printf '#!/bin/sh\nexit 0\n' > "$3/bin/python"
 chmod +x "$3/bin/python"''')
-        self.stub('nvim', '[[ ${MOCK_FAIL_NVIM:-0} == 0 ]]')
+        self.stub('nvim', '[[ ${MOCK_FAIL_NVIM:-0} == 0 || ${*: -1} == --plugins ]]')
         self.stub('sudo', '"$@"')
         for command in ['apt-get', 'dnf', 'pacman']:
             self.stub(command, 'exit 0')
@@ -83,8 +83,17 @@ chmod +x "$3/bin/python"''')
         self.assertFalse(list(config.parent.glob('nvim.backup-*')))
         self.assertFalse(list(config.parent.glob('nvim-install.*')))
 
-    def test_runtime_failure_is_not_success(self):
-        self.assertNotEqual(self.install(MOCK_FAIL_NVIM='1').returncode, 0)
+    def test_runtime_failure_restores_previous_config(self):
+        config = self.home / 'config/nvim'
+        config.mkdir(parents=True)
+        (config / 'init.lua').write_text('previous config')
+        result = self.install(MOCK_FAIL_NVIM='1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((config / 'init.lua').read_text(), 'previous config')
+        failed = list(config.parent.glob('nvim.install-failed-*'))
+        self.assertEqual(len(failed), 1)
+        self.assertTrue((failed[0] / 'bin/bootstrap.lua').is_file())
+        self.assertEqual(self.install().returncode, 0)
 
     def test_linux_dependencies_and_unsupported_platform(self):
         result = self.install(MOCK_OS='Linux', MOCK_ARCH='x86_64')

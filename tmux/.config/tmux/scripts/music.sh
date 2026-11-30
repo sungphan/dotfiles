@@ -26,18 +26,22 @@ fmt_time() {
 title="" artist="" elapsed="" duration="" playing=""
 
 if command -v media-control >/dev/null && command -v jq >/dev/null; then
-  IFS=$'\x1f' read -r title artist elapsed duration playing < <(
+  if metadata=$(
+    set -o pipefail
     media-control get --now 2>/dev/null |
       jq -r '[.title // "", .artist // "", (.elapsedTimeNow // 0), (.duration // 0), (.playing // false)] | @tsv | gsub("\t"; "\u001f")' 2>/dev/null
-  )
-elif command -v nowplaying-cli >/dev/null; then
-  { read -r title; read -r artist; read -r elapsed; read -r duration; read -r rate; } < <(
-    nowplaying-cli get title artist elapsedTime duration playbackRate 2>/dev/null
-  )
+  ); then
+    IFS=$'\x1f' read -r title artist elapsed duration playing <<< "$metadata"
+  fi
+fi
+if [[ -z $title ]] && command -v nowplaying-cli >/dev/null &&
+  metadata=$(nowplaying-cli get title artist elapsedTime duration playbackRate 2>/dev/null); then
+  { read -r title; read -r artist; read -r elapsed; read -r duration; read -r rate; } <<< "$metadata"
   [[ $title == null ]] && title=""
   [[ $artist == null ]] && artist=""
   [[ ${rate%.*} =~ ^[1-9] ]] && playing=true || playing=false
-elif command -v playerctl >/dev/null; then
+fi
+if [[ -z $title ]] && command -v playerctl >/dev/null; then
   IFS=$'\x1f' read -r title artist elapsed duration status < <(
     playerctl metadata --format $'{{title}}\x1f{{artist}}\x1f{{position/1000000}}\x1f{{mpris:length/1000000}}\x1f{{status}}' 2>/dev/null
   )
