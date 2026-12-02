@@ -126,6 +126,7 @@ myclaude() {
       -u ANTHROPIC_AUTH_TOKEN \
       -u ANTHROPIC_API_KEY \
       -u ANTHROPIC_MODEL \
+      -u CLAUDE_CODE_OAUTH_TOKEN \
       CLAUDE_CONFIG_DIR="$HOME/.claude-personal" \
       claude "$@"
 }

@@ -19,6 +19,26 @@ assert(#missing[1].opts.mcp.opts.default_servers == 0, "Exa started without cred
 local configured = specs("test-fixture", true)
 assert(configured[1].opts.mcp.opts.default_servers[1] == "exa")
 assert(configured[1].opts.mcp.servers.exa.cmd[1] == "cmd.exe", "Windows cannot execute npx.cmd directly")
+local saved_adapters = package.loaded["codecompanion.adapters"]
+package.loaded["codecompanion.adapters"] = {
+    extend = function(name, opts)
+        assert(name == "gemini_cli")
+        return vim.tbl_deep_extend("force", {
+            defaults = { auth_method = "oauth-personal" },
+            commands = { yolo = { "gemini", "--yolo", "--experimental-acp" } },
+        }, opts)
+    end,
+}
+for name, command in pairs({ gemini_cli = { "agy", "acp" }, antigravity = { "agy", "acp" } }) do
+    local adapter = configured[1].opts.adapters.acp[name]()
+    assert(vim.deep_equal(adapter.commands, { default = command }), "inherited unsafe or obsolete command")
+    assert(adapter.defaults.auth_method == "oauth-personal")
+    assert(adapter.defaults.mcpServers == "inherit_from_config")
+    assert(adapter.name == "antigravity" and adapter.formatted_name == "Antigravity")
+end
+package.loaded["codecompanion.adapters"] = saved_adapters
+assert(configured[1].opts.interactions.chat.adapter == "codex")
+print("PASS Gemini and Antigravity commands, authentication and MCP inheritance")
 require("config.copilot")
 assert(
     #vim.api.nvim_get_autocmds({ group = "SungpCopilot", event = "InsertEnter" }) == 1,

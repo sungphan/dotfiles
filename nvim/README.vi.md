@@ -473,6 +473,19 @@ Python tự dùng `.venv` của dự án; chỉnh mức kiểm tra kiểu cho t�
 | Làm việc | toggleterm, overseer, persistence, dooing |
 | AI | codecompanion.nvim (+ img-clip), Copilot có sẵn |
 
+## Chat Gemini và Antigravity
+
+Cài Antigravity CLI (`agy`) và chạy `agy acp --login` để đăng nhập.
+`agy` phải có trong `PATH` của Neovim. Cả hai tên adapter bên dưới đều chạy
+`agy acp`; giữ tên `gemini_cli` để tương thích vì Gemini CLI cũ đã ngừng
+hỗ trợ đăng nhập tài khoản Google cá nhân.
+
+- Gemini: `:CodeCompanionChat adapter=gemini_cli`
+- Antigravity: `:CodeCompanionChat adapter=antigravity`
+
+Cả hai dùng đăng nhập Google và nhận các MCP server đã bật (gồm Exa khi có
+`EXA_API_KEY`). Codex vẫn là adapter chat mặc định.
+
 ## Bảo trì
 
 | Lệnh | Dùng để |

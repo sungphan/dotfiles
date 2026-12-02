@@ -4,6 +4,18 @@ local selection_actions = require("integrations.codecompanion")
 
 local codex_command = vim.fn.has("win32") ~= 0 and { "cmd.exe", "/d", "/s", "/c", "codex-acp" } or { "codex-acp" }
 
+local function antigravity_adapter()
+    local adapter = require("codecompanion.adapters").extend("gemini_cli", {
+        name = "antigravity",
+        formatted_name = "Antigravity",
+        defaults = { mcpServers = "inherit_from_config" },
+    })
+    adapter.commands = {
+        default = { "agy", "acp" },
+    }
+    return adapter
+end
+
 local function stop_last_chat()
     local chat = require("codecompanion").last_chat()
     if not chat then
@@ -298,6 +310,9 @@ return {
             },
             adapters = {
                 acp = {
+                    -- Keep the legacy name usable after Gemini CLI personal sign-in retired.
+                    gemini_cli = antigravity_adapter,
+                    antigravity = antigravity_adapter,
                     codex = function()
                         return require("codecompanion.adapters").extend("codex", {
                             commands = {

@@ -492,6 +492,19 @@ type-checking level per project in `pyproject.toml`
 | Workflow | toggleterm, overseer, persistence, dooing |
 | AI | codecompanion.nvim (+ img-clip), native Copilot |
 
+## Gemini and Antigravity chat
+
+Install Antigravity CLI (`agy`) and run `agy acp --login` to sign in.
+`agy` must be on Neovim's `PATH`. Both adapter names below launch `agy acp`;
+`gemini_cli` is retained as a compatibility alias because legacy Gemini CLI
+no longer supports personal Google account sign-in.
+
+- Gemini: `:CodeCompanionChat adapter=gemini_cli`
+- Antigravity: `:CodeCompanionChat adapter=antigravity`
+
+Both use Google account authentication and inherit enabled MCP servers (including
+Exa when `EXA_API_KEY` is set). Codex remains the default chat adapter.
+
 ## Maintenance
 
 | Command | Use |
