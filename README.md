@@ -24,7 +24,7 @@ fzf, bat, eza and delta — shares the Catppuccin Mocha palette.
 On macOS, or on Linux with Homebrew:
 
 ```bash
-git clone https://github.com/sungphan/dotfiles.git ~/dotfiles
+git clone --branch dev https://github.com/sungphan/dotfiles.git ~/dotfiles
 cd ~/dotfiles
 ./bootstrap.sh --dry-run             # see what would change
 ./bootstrap.sh --packages --shell    # Brewfile tools, Oh My Zsh, links, skills, Git hooks
@@ -38,8 +38,9 @@ required tools. Then follow [After linking](#-after-linking). The sections
 below are the same steps by hand, for MacPorts or distro packages.
 
 Run every check with `tests/run.sh` (add `--all` for the Neovim tests that
-need language servers). GitHub Actions runs the same checks and a fresh
-bootstrap on macOS and Ubuntu for every push and pull request.
+need language servers). GitHub Actions runs these checks and a fresh
+bootstrap on macOS and Ubuntu for pushes to `dev` and pull requests targeting
+`dev`.
 
 ## 📦 What is in here
 

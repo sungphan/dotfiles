@@ -30,6 +30,11 @@ for arg in "$@"; do
     esac
 done
 
+if [ -L "$HOME/.config" ]; then
+    echo 'Bootstrap requires a real ~/.config directory. Review the symlink and move it aside before retrying.' >&2
+    exit 1
+fi
+
 tilde="~"
 backup="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
 notes=()
@@ -95,6 +100,15 @@ stow_conflicts() {
             -e 's/.*existing target is not owned by stow: \(.*\)$/\1/p' || true
 }
 
+backup_path() {
+    local from="$1" to="$2"
+    printf '    backup %s -> %s\n' "${from/#$HOME/$tilde}" "${to/#$HOME/$tilde}"
+    if [ "$dry_run" = 0 ]; then
+        mkdir -p "$(dirname "$to")"
+        mv "$from" "$to"
+    fi
+}
+
 link_package() {
     local package="$1" target="$HOME" sub=""
     if [ "$2" != . ]; then
@@ -104,11 +118,16 @@ link_package() {
     if [ ! -d "$repo/$package" ]; then
         return
     fi
-    # A whole-directory link into this repository is already linked; stowing
-    # through it would write links into the repository itself.
-    if [ -L "$target" ] && [ "$target" -ef "$repo/$package" ]; then
-        printf '    ok   %s (directory link)\n' "${target/#$HOME/$tilde}"
-        return
+    if [ -L "$target" ]; then
+        if [ "$target" -ef "$repo/$package" ]; then
+            printf '    ok   %s (directory link)\n' "${target/#$HOME/$tilde}"
+            return
+        fi
+        backup_path "$target" "$backup/$2"
+        if [ "$dry_run" = 1 ]; then
+            printf '    would create %s and link %s\n' "${target/#$HOME/$tilde}" "$package"
+            return
+        fi
     fi
     if [ "$dry_run" = 0 ]; then
         mkdir -p "$target"
@@ -120,12 +139,7 @@ link_package() {
     local conflict
     while IFS= read -r conflict; do
         [ -n "$conflict" ] || continue
-        local from="$target/$conflict" to="$backup/$sub$conflict"
-        printf '    backup %s -> %s\n' "${from/#$HOME/$tilde}" "${to/#$HOME/$tilde}"
-        if [ "$dry_run" = 0 ]; then
-            mkdir -p "$(dirname "$to")"
-            mv "$from" "$to"
-        fi
+        backup_path "$target/$conflict" "$backup/$sub$conflict"
     done < <(stow_conflicts "$package" "$target")
 
     if [ "$dry_run" = 1 ]; then
@@ -169,10 +183,6 @@ done
 say "Linking configs"
 # A real ~/.config first: otherwise stowing tmux (which has .config/tmux) folds
 # ~/.config into a link to tmux/.config, and later packages land in the repo.
-if [ -L "$HOME/.config" ] && [ "$(cd "$HOME/.config" && pwd -P)" = "$(cd "$repo/tmux/.config" && pwd -P)" ]; then
-    echo "~/.config is a link into this repository; replace it with a real folder first." >&2
-    exit 1
-fi
 run mkdir -p "$HOME/.config"
 for entry in "${links[@]}"; do
     link_package "${entry%%:*}" "${entry#*:}"

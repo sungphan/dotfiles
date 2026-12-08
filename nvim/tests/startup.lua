@@ -142,6 +142,7 @@ local function launch(file, low_spec)
 end
 
 local ok, err = xpcall(function()
+    assert(vim.fn.executable("fzf") == 1, "startup picker tests require fzf on PATH")
     local bigfile = fixture .. "/large.txt"
     vim.fn.writefile({ string.rep("x", 1100000) }, bigfile)
     local big = launch(bigfile)
@@ -210,8 +211,11 @@ local ok, err = xpcall(function()
         print("Checking " .. provider)
         local options = (provider == "files" or provider == "grep_cword") and "{}" or "{ search = 'line' }"
         lua(job, "vim.schedule(function() require('fzf-lua')." .. provider .. "(" .. options .. ") end)")
-        vim.wait(500)
-        assert(lua(job, "return require('fzf-lua.utils').fzf_winobj() ~= nil"), provider .. " did not open")
+        lua(job, ([[
+            local utils = require('fzf-lua.utils')
+            local opened = vim.wait(3000, function() return utils.fzf_winobj() ~= nil end, 50)
+            assert(opened, %q .. ' did not open\n' .. table.concat(_G.smoke_errors, '\n'))
+        ]]):format(provider))
         local rendered = ""
         for _ = 1, 50 do
             rendered = lua(

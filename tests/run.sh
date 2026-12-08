@@ -53,10 +53,37 @@ check_bootstrap() (
     export GIT_CONFIG_GLOBAL="$fixture/gitconfig"
     export GIT_CONFIG_NOSYSTEM=1
     : > "$GIT_CONFIG_GLOBAL"
-    printf 'existing\n' > "$test_home/.zshrc"
+    linked_config="$fixture/other-checkout"
+    mkdir -p "$linked_config/nvim" || exit 1
+    printf 'untouched\n' > "$linked_config/nvim/init.lua"
+    ln -s "$linked_config" "$test_home/.config" || exit 1
+    if env HOME="$test_home" /bin/bash "$checkout/bootstrap.sh" > "$fixture/refusal" 2>&1; then
+        echo 'bootstrap followed a symlinked .config' >&2
+        exit 1
+    fi
+    grep -Fq 'Bootstrap requires a real ~/.config directory' "$fixture/refusal" &&
+        test "$(readlink "$test_home/.config")" = "$linked_config" &&
+        test ! -L "$linked_config/nvim/init.lua" &&
+        test "$(cat "$linked_config/nvim/init.lua")" = untouched &&
+        test ! -e "$test_home/.dotfiles-backup" &&
+        test ! -e "$test_home/.agents" &&
+        ! git -C "$checkout" config --local --get core.hooksPath &&
+        unlink "$test_home/.config" || exit 1
 
-    env HOME="$test_home" /bin/bash "$checkout/bootstrap.sh" &&
+    printf 'existing\n' > "$test_home/.zshrc"
+    old_nvim="$fixture/old-nvim"
+    mkdir "$old_nvim" "$test_home/.config" || exit 1
+    printf 'old config\n' > "$old_nvim/init.lua"
+    ln -s "$old_nvim" "$test_home/.config/nvim" || exit 1
+
+    env HOME="$test_home" /bin/bash "$checkout/bootstrap.sh" --dry-run &&
+        test "$(readlink "$test_home/.config/nvim")" = "$old_nvim" &&
+        test ! -e "$test_home/.dotfiles-backup" &&
+        env HOME="$test_home" /bin/bash "$checkout/bootstrap.sh" &&
         test -L "$test_home/.zshrc" && test -L "$test_home/.config/nvim/init.lua" &&
+        test ! -L "$test_home/.config/nvim" &&
+        test ! -L "$old_nvim/init.lua" && test "$(cat "$old_nvim/init.lua")" = "old config" &&
+        test "$(readlink "$test_home"/.dotfiles-backup/*/.config/nvim)" = "$old_nvim" &&
         test ! -L "$test_home/.config" && test "$(ls -A "$checkout/tmux/.config")" = tmux &&
         grep -rq existing "$test_home/.dotfiles-backup" &&
         test "$(git -C "$checkout" config --local --get core.hooksPath)" = .githooks &&
