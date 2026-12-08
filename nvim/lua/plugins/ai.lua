@@ -1,6 +1,37 @@
 local plugin_data_home = vim.fs.joinpath(vim.fn.stdpath("data"), "nvim-config")
 local codex_sqlite_home = vim.fs.joinpath(plugin_data_home, "codex-sqlite")
 local selection_actions = require("integrations.codecompanion")
+local ai_skills = require("integrations.ai_skills")
+
+local function quick()
+    return require("integrations.ai_quick")
+end
+
+-- Inline edits and :CodeCompanion commands need an HTTP adapter (ACP agents
+-- only chat). Copilot reuses the existing sign-in, so it needs no new key.
+-- Override with vim.g.sungp_ai_inline_adapter = "anthropic" | "openai" | ...
+local function http_adapter()
+    if type(vim.g.sungp_ai_inline_adapter) == "string" then
+        return vim.g.sungp_ai_inline_adapter
+    end
+    local copilot_home = vim.fs.joinpath(vim.env.XDG_CONFIG_HOME or vim.fn.expand("~/.config"), "github-copilot")
+    if vim.uv.fs_stat(copilot_home) then
+        return "copilot"
+    end
+    if (vim.env.ANTHROPIC_API_KEY or "") ~= "" then
+        return "anthropic"
+    end
+    if (vim.env.OPENAI_API_KEY or "") ~= "" then
+        return "openai"
+    end
+    return "copilot"
+end
+
+local function cli(prompt, opts)
+    return function()
+        return require("codecompanion").cli(prompt, opts)
+    end
+end
 
 local codex_command = vim.fn.has("win32") ~= 0 and { "cmd.exe", "/d", "/s", "/c", "codex-acp" } or { "codex-acp" }
 
@@ -124,6 +155,8 @@ return {
             "CodeCompanionActions",
             "CodeCompanionChat",
             "CodeCompanionCodeReview",
+            "CodeCompanionCLI",
+            "CodeCompanionCmd",
         },
         keys = {
             {
@@ -250,6 +283,87 @@ return {
                 "<leader>ax",
                 "<cmd>CodeCompanionChat Changes<cr>",
                 desc = "CodeCompanion: Changed Files",
+            },
+            -- Skills
+            {
+                "<leader>aj",
+                selection_actions.skill_to_chat,
+                mode = "n",
+                desc = "AI: Add Skill to Chat",
+            },
+            {
+                "<leader>aj",
+                selection_actions.run_skill_on_selection,
+                mode = "v",
+                desc = "AI: Run Skill on Selection",
+            },
+            -- Inline edit through the HTTP adapter
+            {
+                "<leader>ag",
+                ":CodeCompanion ",
+                mode = { "n", "v" },
+                desc = "AI: Inline Edit",
+            },
+            -- Native CLI agents (Claude Code / Codex) in a Neovim terminal
+            {
+                "<leader>ak",
+                cli({ prompt = true }),
+                mode = { "n", "v" },
+                desc = "AI CLI: Prompt Agent",
+            },
+            {
+                "<leader>aK",
+                "<cmd>CodeCompanionCLI Resume<cr>",
+                desc = "AI CLI: Resume Session",
+            },
+            {
+                "<leader>a.",
+                cli("#{this}", { focus = false }),
+                mode = { "n", "v" },
+                desc = "AI CLI: Add Context",
+            },
+            {
+                "<leader>aD",
+                cli("#{diagnostics} Can you fix these?", { focus = false, submit = true }),
+                desc = "AI CLI: Fix Diagnostics",
+            },
+            {
+                "<leader>aT",
+                cli("#{terminal} This is the latest terminal output. Can you fix it?", { focus = false, submit = true }),
+                desc = "AI CLI: Fix Terminal Output",
+            },
+            {
+                "<leader>a1",
+                cli({ agent = "claude_code" }),
+                desc = "AI CLI: Start Claude Code",
+            },
+            {
+                "<leader>a2",
+                cli({ agent = "codex" }),
+                desc = "AI CLI: Start Codex",
+            },
+            -- One-shot answers straight from the CLI, no chat session
+            {
+                "<leader>a/",
+                function()
+                    quick().ask()
+                end,
+                mode = { "n", "v" },
+                desc = "AI: Quick Answer",
+            },
+            {
+                "<leader>aG",
+                function()
+                    quick().commit_message()
+                end,
+                desc = "AI: Commit Message (staged)",
+            },
+            {
+                "<leader>aw",
+                function()
+                    require("codecompanion").prompt("plan_implement_review")
+                end,
+                desc = "AI: Plan → Implement → Review",
             },
         },
         dependencies = {
@@ -391,13 +505,58 @@ return {
                 opts = {
                     chat = {
                         autoload_groups_in_prompt_library = true,
+                        -- ACP agents already read AGENTS.md / CLAUDE.md themselves;
+                        -- adding them again only spends tokens.
+                        enabled = function(chat)
+                            return chat.adapter.type == "http"
+                        end,
                     },
                 },
             },
+            skills = {
+                dirs = ai_skills.dirs(),
+            },
             interactions = {
+                inline = {
+                    adapter = http_adapter(),
+                },
+                cmd = {
+                    adapter = http_adapter(),
+                },
+                cli = {
+                    agent = "claude_code",
+                    agents = {
+                        -- `cmd` must stay "claude" so :CodeCompanionCLI Install hooks match.
+                        claude_code = {
+                            cmd = "claude",
+                            args = {},
+                            resume_args = { "--continue" },
+                            description = "Claude Code CLI",
+                        },
+                        codex = {
+                            cmd = "codex",
+                            args = {},
+                            resume_args = { "resume", "--last" },
+                            description = "OpenAI Codex CLI",
+                        },
+                    },
+                    opts = {
+                        auto_insert = true,
+                    },
+                },
                 chat = {
                     adapter = "codex",
                     slash_commands = {
+                        skill = {
+                            description = "Add a skill (works with ACP agents too)",
+                            callback = ai_skills.slash_command,
+                            keymaps = {
+                                modes = { n = "<leader>aj" },
+                            },
+                            opts = {
+                                contains_code = false,
+                            },
+                        },
                         acp_session_options = {
                             keymaps = {
                                 modes = { n = "<leader>am" },

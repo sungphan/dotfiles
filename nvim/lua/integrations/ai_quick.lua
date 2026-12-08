@@ -1,0 +1,334 @@
+-- One-shot AI answers through the native CLIs (`claude -p`, `codex exec`).
+--
+-- ACP chats are great for multi-turn agent work, but they pay for a session
+-- handshake. Small, single-answer jobs (commit messages, "what does this
+-- error mean?") are faster as a headless CLI call streamed into a float.
+--
+-- Pick the CLI with `vim.g.sungp_ai_quick_cli = "claude" | "codex"` (default:
+-- the first one installed, Claude first) and, optionally, the Claude model
+-- with `vim.g.sungp_ai_quick_model` (e.g. "haiku"; default: your CLI default).
+local M = {}
+
+local function project_root()
+    local ok, project = pcall(require, "helper.project")
+    return ok and project.root() or vim.fn.getcwd()
+end
+
+function M.backend()
+    local preferred = vim.g.sungp_ai_quick_cli
+    if preferred and vim.fn.executable(preferred) == 1 then
+        return preferred
+    end
+    for _, name in ipairs({ "claude", "codex" }) do
+        if vim.fn.executable(name) == 1 then
+            return name
+        end
+    end
+    return nil
+end
+
+---Build the headless command for a backend. The prompt always goes on stdin,
+---so large diffs never hit argv limits.
+---@param backend string
+---@return string[]
+function M.command(backend)
+    if backend == "claude" then
+        local cmd = { "claude", "-p" }
+        -- Unset by default: some gateways reject aliases such as "haiku".
+        if type(vim.g.sungp_ai_quick_model) == "string" and vim.g.sungp_ai_quick_model ~= "" then
+            vim.list_extend(cmd, { "--model", vim.g.sungp_ai_quick_model })
+        end
+        return vim.list_extend(cmd, {
+            "--output-format",
+            "stream-json",
+            "--include-partial-messages",
+            "--verbose",
+            -- Text-only answers: no tools, no MCP start-up, no saved session.
+            "--tools",
+            "",
+            "--strict-mcp-config",
+            "--no-session-persistence",
+        })
+    end
+    return { "codex", "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "-" }
+end
+
+---Turn one line of Claude's stream-json output into text to append.
+---@param line string
+---@param state { streamed: boolean }
+---@return string|nil
+function M.parse_claude_line(line, state)
+    if line == "" then
+        return nil
+    end
+    local ok, event = pcall(vim.json.decode, line)
+    if not ok or type(event) ~= "table" then
+        return nil
+    end
+
+    if event.type == "stream_event" and type(event.event) == "table" then
+        local delta = event.event.delta
+        if type(delta) == "table" and delta.type == "text_delta" and type(delta.text) == "string" then
+            state.streamed = true
+            return delta.text
+        end
+    elseif event.type == "system" and event.subtype == "api_retry" then
+        state.status = string.format(
+            "retrying (%s) %s/%s",
+            tostring(event.error_status or event.error or "?"),
+            tostring(event.attempt or "?"),
+            tostring(event.max_retries or "?")
+        )
+    elseif event.type == "result" then
+        if event.is_error then
+            return "\n\n[error] " .. tostring(event.result or event.subtype or "request failed")
+        end
+        -- Only fall back to the final result when nothing streamed.
+        if not state.streamed and type(event.result) == "string" then
+            return event.result
+        end
+    end
+    return nil
+end
+
+local function open_float(title, origin_win)
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[buf].bufhidden = "wipe"
+    vim.bo[buf].filetype = "markdown"
+    local width = math.min(100, math.max(50, math.floor(vim.o.columns * 0.6)))
+    local height = math.min(30, math.max(8, math.floor(vim.o.lines * 0.5)))
+    local win = vim.api.nvim_open_win(buf, true, {
+        relative = "editor",
+        row = math.floor((vim.o.lines - height) / 2) - 1,
+        col = math.floor((vim.o.columns - width) / 2),
+        width = width,
+        height = height,
+        style = "minimal",
+        border = "rounded",
+        title = " " .. title .. " ",
+        title_pos = "center",
+        footer = " q close · y yank · <CR> insert ",
+        footer_pos = "center",
+    })
+    vim.wo[win].wrap = true
+    vim.wo[win].linebreak = true
+    vim.wo[win].winhighlight = "Normal:Normal,FloatBorder:WinSeparator"
+    return { buf = buf, win = win, origin = origin_win }
+end
+
+local function text_of(view)
+    if not vim.api.nvim_buf_is_valid(view.buf) then
+        return ""
+    end
+    return vim.trim(table.concat(vim.api.nvim_buf_get_lines(view.buf, 0, -1, false), "\n"))
+end
+
+local function close(view)
+    if vim.api.nvim_win_is_valid(view.win) then
+        vim.api.nvim_win_close(view.win, true)
+    end
+end
+
+local function map_keys(view, job, on_accept)
+    local opts = { buffer = view.buf, nowait = true, silent = true }
+    local function quit()
+        if job and not job:is_closing() then
+            job:kill(15)
+        end
+        close(view)
+    end
+    vim.keymap.set("n", "q", quit, opts)
+    vim.keymap.set("n", "<Esc>", quit, opts)
+    vim.keymap.set("n", "y", function()
+        vim.fn.setreg("+", text_of(view))
+        vim.notify("AI answer copied", vim.log.levels.INFO)
+    end, opts)
+    vim.keymap.set("n", "<CR>", function()
+        local text = text_of(view)
+        close(view)
+        if on_accept then
+            on_accept(text)
+        elseif vim.api.nvim_win_is_valid(view.origin) then
+            vim.api.nvim_set_current_win(view.origin)
+            vim.api.nvim_put(vim.split(text, "\n", { plain = true }), "l", true, true)
+        end
+    end, opts)
+end
+
+local function append(view, chunk)
+    if chunk == "" or not vim.api.nvim_buf_is_valid(view.buf) then
+        return
+    end
+    if vim.api.nvim_buf_line_count(view.buf) == 1 and view.buf_empty ~= false then
+        chunk = chunk:gsub("^%s+", "")
+        if chunk == "" then
+            return
+        end
+        view.buf_empty = false
+    end
+    local last = vim.api.nvim_buf_line_count(view.buf)
+    local tail = vim.api.nvim_buf_get_lines(view.buf, last - 1, last, false)[1] or ""
+    local pieces = vim.split(tail .. chunk, "\n", { plain = true })
+    vim.api.nvim_buf_set_lines(view.buf, last - 1, last, false, pieces)
+    if vim.api.nvim_win_is_valid(view.win) and vim.api.nvim_get_current_win() == view.win then
+        vim.api.nvim_win_set_cursor(view.win, { vim.api.nvim_buf_line_count(view.buf), 0 })
+    end
+end
+
+---Run a one-shot prompt and stream the answer into a float.
+---@param prompt string
+---@param opts? { title?: string, cwd?: string, on_accept?: fun(text: string) }
+function M.run(prompt, opts)
+    opts = opts or {}
+    local backend = M.backend()
+    if not backend then
+        vim.notify("Install the Claude Code or Codex CLI to use quick AI answers", vim.log.levels.ERROR)
+        return
+    end
+
+    local cwd = opts.cwd or project_root()
+    local view = open_float((opts.title or "AI") .. " · " .. backend, vim.api.nvim_get_current_win())
+    vim.api.nvim_buf_set_lines(view.buf, 0, -1, false, { "" })
+
+    local state = { streamed = false }
+    local pending = ""
+    local function on_stdout(_, data)
+        if not data then
+            return
+        end
+        vim.schedule(function()
+            if backend ~= "claude" then
+                append(view, data)
+                return
+            end
+            pending = pending .. data
+            while true do
+                local newline = pending:find("\n", 1, true)
+                if not newline then
+                    break
+                end
+                local status = state.status
+                local text = M.parse_claude_line(pending:sub(1, newline - 1), state)
+                pending = pending:sub(newline + 1)
+                if state.status ~= status and vim.api.nvim_win_is_valid(view.win) then
+                    vim.api.nvim_win_set_config(view.win, {
+                        footer = " " .. state.status .. " · q close ",
+                        footer_pos = "center",
+                    })
+                end
+                if text then
+                    append(view, text)
+                end
+            end
+        end)
+    end
+
+    local stderr = {}
+    local ok, job = pcall(vim.system, M.command(backend), {
+        cwd = cwd,
+        stdin = prompt,
+        text = true,
+        stdout = on_stdout,
+        stderr = function(_, data)
+            if data then
+                table.insert(stderr, data)
+            end
+        end,
+        env = { NODE_NO_WARNINGS = "1" },
+    }, function(result)
+        vim.schedule(function()
+            if pending ~= "" and backend == "claude" then
+                local text = M.parse_claude_line(pending, state)
+                if text then
+                    append(view, text)
+                end
+            end
+            if result.code ~= 0 and result.signal ~= 15 then
+                append(view, "\n\n[" .. backend .. " exited " .. result.code .. "]\n" .. table.concat(stderr))
+            end
+        end)
+    end)
+
+    if not ok then
+        close(view)
+        vim.notify("Could not start " .. backend .. ": " .. tostring(job), vim.log.levels.ERROR)
+        return
+    end
+    map_keys(view, job, opts.on_accept)
+    return view, job
+end
+
+---Ask a one-off question; in visual mode the selection is included.
+function M.ask()
+    local mode = vim.fn.mode()
+    local selection = ""
+    if mode == "v" or mode == "V" or mode == "\22" then
+        local lines = vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), { type = mode })
+        selection = table.concat(lines, "\n")
+        vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
+    end
+    local filetype = vim.bo.filetype
+    local file = vim.fn.expand("%:.")
+    local cwd = project_root()
+
+    vim.ui.input({ prompt = "Quick AI: " }, function(question)
+        if not question or vim.trim(question) == "" then
+            return
+        end
+        local prompt = question
+        if selection ~= "" then
+            prompt = string.format("%s\n\nCode from %s:\n````%s\n%s\n````", question, file, filetype, selection)
+        end
+        M.run(prompt, { title = "Quick AI", cwd = cwd })
+    end)
+end
+
+---Write a Conventional Commit message for the staged diff. <CR> in the float
+---puts it into this repository's commit buffer if open, otherwise copies it.
+function M.commit_message()
+    local root = project_root()
+    local commit_path = vim.system({ "git", "rev-parse", "--path-format=absolute", "--git-path", "COMMIT_EDITMSG" }, {
+        cwd = root,
+        text = true,
+    }):wait(1500)
+    local target = commit_path.code == 0 and vim.uv.fs_realpath(vim.trim(commit_path.stdout or "")) or nil
+    vim.system({ "git", "diff", "--no-ext-diff", "--staged" }, { cwd = root, text = true }, function(result)
+        vim.schedule(function()
+            if result.code ~= 0 then
+                vim.notify("git diff failed: " .. (result.stderr or ""), vim.log.levels.ERROR)
+                return
+            end
+            if vim.trim(result.stdout or "") == "" then
+                vim.notify("Stage changes first, then generate a commit message", vim.log.levels.WARN)
+                return
+            end
+            local prompt = "Write a concise Conventional Commit message for this staged diff. "
+                .. "Output only the commit message: a subject line under 72 characters, a blank line, "
+                .. "then a short body only if it adds information.\n\n````diff\n"
+                .. result.stdout
+                .. "\n````"
+            M.run(prompt, {
+                title = "Commit message",
+                cwd = root,
+                on_accept = function(text)
+                    for _, win in ipairs(vim.api.nvim_list_wins()) do
+                        local buf = vim.api.nvim_win_get_buf(win)
+                        if
+                            target
+                            and vim.uv.fs_realpath(vim.api.nvim_buf_get_name(buf)) == target
+                            and (vim.bo[buf].filetype == "gitcommit" or vim.bo[buf].filetype == "NeogitCommitMessage")
+                        then
+                            vim.api.nvim_set_current_win(win)
+                            vim.api.nvim_buf_set_lines(buf, 0, 0, false, vim.split(text, "\n", { plain = true }))
+                            return
+                        end
+                    end
+                    vim.fn.setreg("+", text)
+                    vim.notify("Commit message copied", vim.log.levels.INFO)
+                end,
+            })
+        end)
+    end)
+end
+
+return M

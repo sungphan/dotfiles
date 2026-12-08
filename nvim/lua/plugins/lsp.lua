@@ -164,6 +164,8 @@ return {
                 scss = { "prettier" },
                 html = { "prettier" },
                 markdown = { "prettier" },
+                mdx = { "prettier" },
+                ["markdown.mdx"] = { "prettier" },
                 c = { "clang_format" },
                 cpp = { "clang_format" },
                 go = { "goimports", "gofumpt" },

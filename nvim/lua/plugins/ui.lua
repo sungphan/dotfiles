@@ -207,8 +207,8 @@ return {
             { "]b", "<cmd>BufferLineCycleNext<cr>", desc = "Buffer: Next" },
             { "[b", "<cmd>BufferLineCyclePrev<cr>", desc = "Buffer: Previous" },
             { "<leader>bp", "<cmd>BufferLineTogglePin<cr>", desc = "Buffer: Pin" },
-            { "<leader>be", "<cmd>BufferLineMoveNext<cr>", desc = "Buffer: Move Right" },
-            { "<leader>bq", "<cmd>BufferLineMovePrev<cr>", desc = "Buffer: Move Left" },
+            { "<leader>be", "<cmd>BufferLineMoveNext<cr>", desc = "Buffer: Reorder Right" },
+            { "<leader>bq", "<cmd>BufferLineMovePrev<cr>", desc = "Buffer: Reorder Left" },
         },
         config = function()
             require("integrations.bufferline")

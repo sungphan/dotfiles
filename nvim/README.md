@@ -424,6 +424,15 @@ Files are formatted on save (Java right after saving, so saving stays fast).
 | `Space aM` / `Space ao` | Normal | Change provider and model / ACP model and effort |
 | `Space av` / `Space aV` / `Space ax` | Normal | Review agent changes / all changes / changed files |
 | `Space ar` / `Space aS` | Normal | Refresh cache / stop the request |
+| `Space aj` | Normal / Visual | Add a skill to the chat / run a skill on the selection (also `/skill`) |
+| `Space ag` | Normal/Visual | Inline edit (`:CodeCompanion`, HTTP adapter) |
+| `Space aw` | Normal | Plan → implement → review workflow |
+| `Space a/` | Normal/Visual | Quick one-shot answer via `claude -p` / `codex exec` |
+| `Space aG` | Normal | Commit message for staged changes (`<CR>` inserts it) |
+| `Space ak` / `Space aK` | Normal/Visual | Prompt the CLI agent / resume its session |
+| `Space a.` | Normal/Visual | Send the buffer or selection to the CLI agent |
+| `Space aD` / `Space aT` | Normal | CLI agent: fix diagnostics / fix last terminal output |
+| `Space a1` / `Space a2` | Normal | Start Claude Code / Codex CLI in a Neovim terminal |
 
 In a chat: `Enter` or `Ctrl+s` sends, `q` stops, `ga` changes the model, `?`
 lists every chat key, `#{buffer}` adds the current file, `/file` and `/buffer`

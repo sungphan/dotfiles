@@ -110,3 +110,77 @@ assert(vim.wait(1000, function()
 end))
 assert(created == 2)
 print("PASS Stop cancels a queued ACP prompt; a new prompt still submits")
+
+local quick = require("integrations.ai_quick")
+local stream = { streamed = false }
+assert(quick.parse_claude_line('{"type":"system","subtype":"api_retry","attempt":2,"max_retries":10,"error_status":429}', stream) == nil)
+assert(stream.status == "retrying (429) 2/10", "retry status is not surfaced")
+assert(quick.parse_claude_line('{"type":"stream_event","event":{"delta":{"type":"text_delta","text":"PO"}}}', stream) == "PO")
+assert(quick.parse_claude_line('{"type":"result","result":"PONG"}', stream) == nil, "final result duplicated after streaming")
+assert(quick.parse_claude_line('{"type":"result","is_error":true,"result":"boom"}', {}):find("boom"))
+assert(quick.parse_claude_line("not json", {}) == nil)
+vim.g.sungp_ai_quick_model = nil
+assert(not vim.tbl_contains(quick.command("claude"), "--model"), "quick CLI forces a model the gateway may reject")
+assert(vim.tbl_contains(quick.command("codex"), "read-only"), "codex quick answers must not write files")
+print("PASS quick CLI stream parsing, retry status and safe commands")
+
+local ai_skills = require("integrations.ai_skills")
+local instruction = ai_skills.instruction({ name = "demo", path = vim.fn.expand("~/.codex/skills/demo/SKILL.md") })
+assert(instruction:find("`demo`") and instruction:find("~/.codex/skills/demo/SKILL.md", 1, true))
+assert(vim.tbl_contains(ai_skills.dirs(), "~/.codex/skills"), "Codex skills are not discoverable")
+assert(ai_skills.dirs()[#ai_skills.dirs()] == ".claude/skills", "project skills must override personal ones")
+local added
+ai_skills.add_to_chat({
+    adapter = { type = "acp" },
+    prompt = {
+        add = function(_, args)
+            added = args.content
+        end,
+    },
+}, { name = "demo", path = "/tmp/demo/SKILL.md" })
+assert(added and added:find("demo"), "ACP chats do not receive the skill instruction")
+print("PASS skills reach ACP agents through an instruction")
+
+local configured_cli = configured[1].opts.interactions.cli
+assert(configured_cli.agents.claude_code.cmd == "claude", "Claude CLI hooks match on cmd = claude")
+assert(configured[1].opts.rules.opts.chat.enabled({ adapter = { type = "acp" } }) == false)
+assert(configured[1].opts.rules.opts.chat.enabled({ adapter = { type = "http" } }) == true)
+print("PASS CLI agents and HTTP-only rules")
+
+local saved_system, saved_backend = vim.system, quick.backend
+for _, backend in ipairs({ "claude", "codex" }) do
+    quick.backend = function() return backend end
+    vim.system = function(_, opts, callback)
+        local output = backend == "claude"
+            and '{"type":"stream_event","event":{"delta":{"type":"text_delta","text":"Partial answer"}}}\n'
+            or "Partial answer"
+        opts.stdout(nil, output)
+        opts.stderr(nil, "request failed")
+        callback({ code = 1, signal = 0 })
+        return {}
+    end
+    local view = quick.run("test", { cwd = vim.fn.getcwd() })
+    assert(vim.wait(1000, function()
+        local text = table.concat(vim.api.nvim_buf_get_lines(view.buf, 0, -1, false), "\n")
+        return text:find("Partial answer", 1, true)
+            and text:find("[" .. backend .. " exited 1]", 1, true)
+            and text:find("request failed", 1, true)
+    end), backend .. " hides errors after partial output")
+    vim.api.nvim_win_close(view.win, true)
+end
+vim.system, quick.backend = saved_system, saved_backend
+print("PASS quick CLI failures remain visible after partial output")
+
+local status = require("integrations.ai_status")
+local function status_event(pattern, data)
+    vim.api.nvim_exec_autocmds("User", { pattern = "CodeCompanion" .. pattern, data = data })
+end
+status_event("ChatModel", { bufnr = 1, adapter = { name = "codex" }, model = "old" })
+status_event("ChatModel", { bufnr = 2, adapter = { name = "claude" }, model = "other" })
+status_event("ChatModel", { bufnr = 1, model = "new" })
+assert(status._state.label == "codex·new", "model-only event loses its chat's adapter")
+status_event("ChatModel", { bufnr = 1, model = "default" })
+assert(status._state.label == "codex", "default model retains the old model label")
+status_event("ChatCreated", { bufnr = 1 })
+assert(status._state.label == "codex", "chat creation clears the model label")
+print("PASS model-only events update the correct chat's status label")

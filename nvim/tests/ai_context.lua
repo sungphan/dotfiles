@@ -1,0 +1,103 @@
+vim.opt.rtp:prepend(vim.fn.getcwd())
+local quick = require("integrations.ai_quick")
+local fixture = vim.fn.tempname() .. "-ai-context"
+vim.fn.mkdir(fixture, "p")
+fixture = assert(vim.uv.fs_realpath(fixture))
+local system, backend, run = vim.system, quick.backend, quick.run
+local input, setreg = vim.ui.input, vim.fn.setreg
+local a, b = fixture .. "/a", fixture .. "/b"
+for _, root in ipairs({ a, b }) do
+    vim.fn.mkdir(root, "p")
+    assert(system({ "git", "init", "-q", root }):wait(5000).code == 0)
+    vim.fn.writefile({ "draft" }, root .. "/.git/COMMIT_EDITMSG")
+end
+local source = vim.api.nvim_get_current_buf()
+vim.api.nvim_buf_set_name(source, b .. "/source.lua")
+local cwd
+quick.backend = function()
+    return "codex"
+end
+vim.system = function(_, opts)
+    cwd = opts.cwd
+    return {}
+end
+local view = quick.run("test")
+assert(cwd == b, "popup loses source project")
+vim.api.nvim_win_close(view.win, true)
+view = quick.run("test", { cwd = a })
+assert(cwd == a, "explicit cwd ignored")
+vim.api.nvim_win_close(view.win, true)
+local answer
+vim.ui.input = function(_, callback)
+    answer = callback
+end
+quick.run = function(_, opts)
+    cwd = opts.cwd
+end
+quick.ask()
+vim.api.nvim_buf_set_name(source, a .. "/source.lua")
+answer("test")
+assert(cwd == b, "input callback loses source project")
+vim.api.nvim_buf_set_name(source, b .. "/source.lua")
+vim.ui.input = input
+print("PASS quick answers preserve source project across UI changes")
+
+local commit_a = vim.fn.bufadd(a .. "/.git/COMMIT_EDITMSG")
+vim.fn.bufload(commit_a)
+vim.bo[commit_a].filetype = "gitcommit"
+vim.cmd.vsplit()
+local commit_win = vim.api.nvim_get_current_win()
+vim.api.nvim_win_set_buf(commit_win, commit_a)
+vim.cmd.wincmd("p")
+local accept, copied
+quick.run = function(_, opts)
+    accept = opts.on_accept
+end
+vim.fn.setreg = function(_, value)
+    copied = value
+end
+vim.system = function(cmd, opts, callback)
+    if cmd[2] == "rev-parse" then
+        return system(cmd, opts, callback)
+    end
+    callback({ code = 0, stdout = "staged diff" })
+    return {}
+end
+quick.commit_message()
+assert(vim.wait(1000, function()
+    return accept ~= nil
+end))
+accept("message for B")
+assert(copied == "message for B", "unmatched message not copied")
+assert(vim.api.nvim_buf_get_lines(commit_a, 0, 1, false)[1] == "draft", "another repo's draft changed")
+local commit_b = vim.fn.bufadd(b .. "/.git/COMMIT_EDITMSG")
+vim.fn.bufload(commit_b)
+vim.bo[commit_b].filetype = "NeogitCommitMessage"
+vim.api.nvim_win_set_buf(commit_win, commit_b)
+accept("message for B")
+assert(vim.api.nvim_buf_get_lines(commit_b, 0, 1, false)[1] == "message for B", "matching commit buffer skipped")
+vim.system, quick.backend, quick.run = system, backend, run
+vim.fn.setreg = setreg
+vim.api.nvim_win_close(commit_win, true)
+vim.fn.delete(fixture, "rf")
+print("PASS commit messages only change the matching repository's buffer")
+
+local status = require("integrations.ai_status")
+local function event(name, data)
+    vim.api.nvim_exec_autocmds("User", { pattern = "CodeCompanion" .. name, data = data })
+end
+event("RequestStarted", { id = "a", bufnr = 1 })
+event("RequestStarted", { id = "b", bufnr = 2 })
+event("ToolApprovalRequested", { bufnr = 1 })
+event("ToolApprovalRequested", { bufnr = 2 })
+event("ChatStopped", { bufnr = 1 })
+assert(status._state.requests == 1 and status._state.approvals == 1, "stop clears another chat")
+event("RequestStarted", { id = "a-new", bufnr = 1 })
+event("RequestFinished", { id = "a", bufnr = 1 })
+event("ToolApprovalFinished", { bufnr = 1 })
+assert(status._state.requests == 2 and status._state.approvals == 1, "late event clears another request")
+event("RequestFinished", { id = "a-new", bufnr = 1 })
+event("RequestFinished", { id = "b", bufnr = 2 })
+event("ToolApprovalFinished", { bufnr = 2 })
+assert(status._state.requests == 0 and status._state.approvals == 0, "finished requests remain busy")
+print("PASS stopping one chat preserves other requests and approvals")

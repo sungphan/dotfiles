@@ -93,6 +93,11 @@ require("lualine").setup({
             },
         },
         lualine_x = {
+            {
+                require("integrations.ai_status").component,
+                cond = require("integrations.ai_status").visible,
+                color = "Special",
+            },
             lsp_progress,
             python_venv,
             lsp_clients,

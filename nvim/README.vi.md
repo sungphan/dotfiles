@@ -405,6 +405,15 @@ File được format khi lưu (Java format ngay sau khi lưu để lưu vẫn nh
 | `Space aM` / `Space ao` | Normal | Đổi nhà cung cấp và model / model ACP và mức suy luận |
 | `Space av` / `Space aV` / `Space ax` | Normal | Xem thay đổi của agent / mọi thay đổi / file đã đổi |
 | `Space ar` / `Space aS` | Normal | Làm mới cache / dừng yêu cầu |
+| `Space aj` | Normal / Visual | Thêm skill vào chat / chạy skill trên vùng chọn (hoặc `/skill`) |
+| `Space ag` | Normal/Visual | Sửa inline (`:CodeCompanion`, adapter HTTP) |
+| `Space aw` | Normal | Workflow lập kế hoạch → làm → tự review |
+| `Space a/` | Normal/Visual | Hỏi nhanh một lần qua `claude -p` / `codex exec` |
+| `Space aG` | Normal | Viết commit message cho thay đổi đã stage (`<CR>` để chèn) |
+| `Space ak` / `Space aK` | Normal/Visual | Gửi prompt cho CLI agent / tiếp tục phiên cũ |
+| `Space a.` | Normal/Visual | Gửi buffer hoặc vùng chọn sang CLI agent |
+| `Space aD` / `Space aT` | Normal | CLI agent: sửa lỗi LSP / sửa theo output terminal gần nhất |
+| `Space a1` / `Space a2` | Normal | Mở Claude Code / Codex CLI trong terminal Neovim |
 
 Trong chat: `Enter` hoặc `Ctrl+s` để gửi, `q` dừng, `ga` đổi model, `?` xem
 mọi phím của chat, `#{buffer}` thêm file đang mở, `/file` và `/buffer` chọn

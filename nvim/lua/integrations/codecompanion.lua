@@ -279,6 +279,32 @@ function M.run_selection_prompt(alias)
     end
 end
 
+function M.run_skill_on_selection()
+    local context = selection_context()
+    if not context then
+        return
+    end
+    local skills = require("integrations.ai_skills")
+    skills.pick(function(skill)
+        start_chat(context, skills.instruction(skill) .. "\n\nApply it to the selected code.")
+    end)
+end
+
+function M.skill_to_chat()
+    local skills = require("integrations.ai_skills")
+    skills.pick(function(skill)
+        local codecompanion = require("codecompanion")
+        local chat = codecompanion.last_chat() or codecompanion.chat()
+        if not chat then
+            return
+        end
+        if chat.ui and not chat.ui:is_visible() then
+            chat.ui:open()
+        end
+        skills.add_to_chat(chat, skill)
+    end)
+end
+
 function M.ask_selection()
     local context = selection_context()
     if context then
@@ -319,6 +345,18 @@ function M.selection_menu()
         workflow = function()
             resolve_prompt("selection_workflow", context)
         end,
+        skill = function()
+            local skills = require("integrations.ai_skills")
+            skills.pick(function(skill)
+                start_chat(context, skills.instruction(skill) .. "\n\nApply it to the selected code.")
+            end)
+        end,
+        cli = function()
+            local name = context.bufnr and vim.api.nvim_buf_get_name(context.bufnr) or ""
+            local path = name ~= "" and vim.fn.fnamemodify(name, ":.") or (context.filename or "buffer")
+            local header = string.format("Selected code in @%s (lines %s-%s):\n", path, context.start_line, context.end_line)
+            require("codecompanion").cli(header .. code_fence(context) .. "\n\n", { prompt = true })
+        end,
     }
     local menu
 
@@ -350,6 +388,8 @@ function M.selection_menu()
             Menu.item("Document", { action = "document" }),
             Menu.separator("Multi-step"),
             Menu.item("Code workflow", { action = "workflow" }),
+            Menu.item("Run skill…", { action = "skill" }),
+            Menu.item("Send to CLI agent…", { action = "cli" }),
         },
         max_width = 42,
         keymap = {
@@ -551,6 +591,51 @@ function M.prompt_library()
                     {
                         role = "user",
                         content = "Now provide the revised code and concise verification guidance.",
+                        opts = {
+                            auto_submit = true,
+                        },
+                    },
+                },
+            },
+        },
+        ["Plan, implement, review"] = {
+            interaction = "workflow",
+            description = "Agree a plan, implement it, then self-review the changes",
+            opts = {
+                alias = "plan_implement_review",
+                index = 75,
+                is_workflow = true,
+                modes = { "n" },
+                stop_context_insertion = true,
+            },
+            prompts = {
+                {
+                    {
+                        role = "user",
+                        content = "Before changing anything, investigate the codebase and write a short implementation plan "
+                            .. "for the task below: the files to touch, the approach, risks, and how to verify it. "
+                            .. "Do not edit files yet. Wait for my approval.\n\nTask: ",
+                        opts = {
+                            auto_submit = false,
+                        },
+                    },
+                },
+                {
+                    {
+                        role = "user",
+                        content = "The plan is approved. Implement it now, keeping changes focused. "
+                            .. "Run the relevant tests or checks when you can.",
+                        opts = {
+                            auto_submit = false,
+                        },
+                    },
+                },
+                {
+                    {
+                        role = "user",
+                        content = "Review your own changes as a strict reviewer: correctness, edge cases, missing tests, "
+                            .. "and anything left unfinished. Fix real problems, then summarise what changed and what "
+                            .. "I should check in the diff review (<leader>av).",
                         opts = {
                             auto_submit = true,
                         },
