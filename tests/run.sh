@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Run every dotfiles check. CI runs the default set.
+#
+#   tests/run.sh         repository, shell, tmux and Neovim tests
+#   tests/run.sh --all   also the Neovim tests that start real language
+#                        servers and formatters (needs the Mason toolchain)
+#
+# Neovim tests use the plugins in Neovim's data folder; open nvim once (or run
+# nvim --headless "+Lazy! restore" +qa) before the first run.
+set -uo pipefail
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+all=0
+[ "${1:-}" = --all ] && all=1
+toolchain="ide.lua format.lua autoimport.lua"
+failed=()
+log="$(mktemp)"
+trap 'rm -f "$log"' EXIT
+
+check() {
+    local name="$1"
+    shift
+    if "$@" >"$log" 2>&1; then
+        printf 'ok    %s\n' "$name"
+    else
+        printf 'FAIL  %s\n' "$name"
+        tail -20 "$log" | sed 's/^/      /'
+        failed+=("$name")
+    fi
+}
+
+shell_syntax() {
+    local script
+    for script in "$repo/bootstrap.sh" "$repo/agents/install.sh" "$repo/tests/run.sh"; do
+        bash -n "$script" || return
+    done
+    for script in "$repo"/.githooks/*; do
+        sh -n "$script" || return
+    done
+    zsh -n "$repo/zsh/.zshrc"
+}
+
+check_bootstrap() (
+    fixture="$(mktemp -d)" || exit 1
+    trap 'rm -rf "$fixture"' EXIT
+    checkout="$fixture/repo"
+    test_home="$fixture/home"
+    mkdir "$checkout" "$test_home" || exit 1
+    git -C "$repo" ls-files -z --cached --others --exclude-standard -- \
+        bootstrap.sh agents zsh tmux gitconfig nvim wezterm ghostty bat eza fastfetch |
+        tar -C "$repo" --null -T - -cf - | tar -C "$checkout" -xf - || exit 1
+    git -C "$checkout" init -q || exit 1
+    export GIT_CONFIG_GLOBAL="$fixture/gitconfig"
+    export GIT_CONFIG_NOSYSTEM=1
+    : > "$GIT_CONFIG_GLOBAL"
+    printf 'existing\n' > "$test_home/.zshrc"
+
+    env HOME="$test_home" /bin/bash "$checkout/bootstrap.sh" &&
+        test -L "$test_home/.zshrc" && test -L "$test_home/.config/nvim/init.lua" &&
+        test ! -L "$test_home/.config" && test "$(ls -A "$checkout/tmux/.config")" = tmux &&
+        grep -rq existing "$test_home/.dotfiles-backup" &&
+        test "$(git -C "$checkout" config --local --get core.hooksPath)" = .githooks &&
+        git -C "$checkout" config --local --unset core.hooksPath &&
+        git config --file "$GIT_CONFIG_GLOBAL" core.hooksPath "$fixture/existing-hooks" &&
+        env HOME="$test_home" /bin/bash "$checkout/bootstrap.sh" &&
+        test "$(git -C "$checkout" config --get core.hooksPath)" = "$fixture/existing-hooks" &&
+        git config --file "$GIT_CONFIG_GLOBAL" --unset core.hooksPath &&
+        printf '#!/bin/sh\nexit 0\n' > "$checkout/.git/hooks/pre-commit" &&
+        chmod +x "$checkout/.git/hooks/pre-commit" &&
+        env HOME="$test_home" /bin/bash "$checkout/bootstrap.sh" &&
+        ! git -C "$checkout" config --get core.hooksPath &&
+        test -x "$checkout/.git/hooks/pre-commit" &&
+        test "$(ls "$test_home/.dotfiles-backup" | wc -l | tr -d ' ')" = 1
+)
+
+check "shell syntax" shell_syntax
+check "skills" python3 "$repo/tests/skills.py"
+check "git hooks" python3 "$repo/tests/git_hooks.py"
+if command -v stow >/dev/null 2>&1; then
+    check "bootstrap" check_bootstrap
+fi
+if command -v tmux >/dev/null 2>&1; then
+    socket="dotfiles-check-$$"
+    check "tmux config" tmux -f /dev/null -L "$socket" start-server \; source-file "$repo/tmux/.tmux.conf" \; kill-server
+fi
+
+if command -v nvim >/dev/null 2>&1; then
+    cd "$repo/nvim" || exit 1
+    for test in tests/*.lua; do
+        case " $toolchain " in
+        *" $(basename "$test") "*) [ "$all" = 1 ] || continue ;;
+        esac
+        check "nvim $test" nvim --headless -u NONE -i NONE -l "$test"
+    done
+else
+    printf 'skip  Neovim tests (nvim not found)\n'
+fi
+
+if [ "${#failed[@]}" -gt 0 ]; then
+    printf '\n%d failed: %s\n' "${#failed[@]}" "${failed[*]}"
+    exit 1
+fi
+printf '\nall checks passed\n'

@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NVIM_VERSION: v0.12.6
+  GITLEAKS_VERSION: 8.30.1
+
+jobs:
+  bootstrap:
+    name: Bootstrap (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install stow
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then brew install stow; else sudo apt-get install -y stow; fi
+
+      - name: Bootstrap a fresh home, with a file in the way
+        run: |
+          echo "existing" > ~/.zshrc
+          /bin/bash ./bootstrap.sh
+          test -L ~/.zshrc && test -L ~/.config/nvim/init.lua && test -L ~/.agents/skills/spec
+          grep -rq existing ~/.dotfiles-backup
+          test ! -e ~/.config/nvim/.DS_Store
+          test ! -L ~/.config
+          test "$(ls -A tmux/.config)" = tmux
+
+      - name: Bootstrap again changes nothing
+        run: |
+          before=$(ls ~/.dotfiles-backup | wc -l)
+          /bin/bash ./bootstrap.sh
+          test "$(ls ~/.dotfiles-backup | wc -l)" = "$before"
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh tmux ripgrep fd-find build-essential
+          npm install --global --prefix "$RUNNER_TEMP/dotfiles-tools" tree-sitter-cli@0.26.11
+          echo "$RUNNER_TEMP/dotfiles-tools/bin" >> "$GITHUB_PATH"
+          curl -fsSL "https://github.com/neovim/neovim/releases/download/${NVIM_VERSION}/nvim-linux-x86_64.tar.gz" |
+            sudo tar -xz -C /opt
+          echo "/opt/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" |
+            sudo tar -xz -C /usr/local/bin gitleaks
+
+      - name: Cache Neovim plugins
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/nvim/lazy
+          key: nvim-plugins-${{ runner.os }}-${{ hashFiles('nvim/lazy-lock.json') }}
+
+      - name: Install Neovim plugins from the lockfile
+        run: |
+          mkdir -p ~/.config
+          ln -s "$GITHUB_WORKSPACE/nvim" ~/.config/nvim
+          nvim --headless "+Lazy! restore" +qa
+          git checkout -- nvim/lazy-lock.json
+
+      - name: Install and verify Tree-sitter parsers
+        working-directory: nvim
+        run: |
+          nvim --headless -u NONE -i NONE -l /dev/stdin <<'LUA'
+          vim.opt.rtp:prepend(vim.fn.getcwd())
+          vim.opt.rtp:append(vim.fn.stdpath("data") .. "/lazy/nvim-treesitter")
+          local treesitter = require("nvim-treesitter")
+          local parsers = require("config.parsers")
+          treesitter.setup()
+          local finished, failure = false, nil
+          treesitter.install(parsers, { max_jobs = 4 }):await(function(err, success)
+              failure = err or (success == false and "Parser build failed" or nil)
+              finished = true
+          end)
+          assert(vim.wait(600000, function() return finished end, 100), "Parser installation timed out")
+          assert(not failure, tostring(failure))
+          for _, parser in ipairs(parsers) do
+              assert(vim.treesitter.language.add(parser), "Cannot load parser: " .. parser)
+          end
+          LUA
+
+      - name: Run tests
+        run: tests/run.sh

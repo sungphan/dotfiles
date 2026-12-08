@@ -1,0 +1,48 @@
+# Ghostty — kept in step with wezterm/wezterm.lua.
+# Check after editing: ghostty +validate-config
+
+# ── Shell: open or attach tmux session "sungp" (falls back to zsh) ─────────
+command = /bin/zsh -lc 'export PATH="$PATH:/opt/local/bin:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin"; tmux new-session -A -s sungp || exec /bin/zsh -l'
+
+# ── Font (bundled JetBrains Mono + Nerd Font symbols) ──────────────────────
+# Regular-weight upright text keeps Bold and Italic meaningful in Neovim.
+font-family = JetBrains Mono
+font-style = Medium
+font-size = 13
+
+# ── Colours: Catppuccin Mocha, same as WezTerm / Neovim ────────────────────
+theme = Catppuccin Mocha
+selection-background = f9e2af
+selection-foreground = 1e1e2e
+
+# ── Window ─────────────────────────────────────────────────────────────────
+background-opacity = 0.87
+background-blur = 20
+# tmux provides windows and panes.
+macos-titlebar-style = hidden
+window-padding-x = 6
+window-padding-y = 4,0
+window-colorspace = display-p3
+window-width = 120
+window-height = 30
+#fullscreen = non-native
+maximize = true
+# The tmux session survives closing the terminal.
+confirm-close-surface = false
+bell-features = no-audio
+
+# ── Cursor / mouse ─────────────────────────────────────────────────────────
+cursor-style = bar
+cursor-style-blink = false
+shell-integration-features = no-cursor,sudo,no-title
+mouse-hide-while-typing = true
+copy-on-select = clipboard
+
+# ── Keyboard ───────────────────────────────────────────────────────────────
+# Left Option sends Alt (Neovim/tmux Alt+h/j/k/l); right Option types accents.
+macos-option-as-alt = left
+
+keybind = ctrl+alt+f=start_search
+keybind = ctrl+shift+c=copy_to_clipboard
+keybind = ctrl+shift+v=paste_from_clipboard
+keybind = cmd+s>r=reload_config

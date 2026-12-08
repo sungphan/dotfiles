@@ -1,0 +1,46 @@
+[user]
+    useConfigOnly = true
+
+[core]
+    editor = nvim
+    pager = delta
+
+[init]
+    defaultBranch = main
+
+# ── Auth: GitHub over HTTPS via the gh CLI ──────────────────────────────────
+# The empty helper clears the default (macOS Keychain) before adding gh.
+# gh is looked up on PATH, so this works with Homebrew, MacPorts or /usr/local.
+[credential "https://github.com"]
+    helper =
+    helper = !gh auth git-credential
+[credential "https://gist.github.com"]
+    helper =
+    helper = !gh auth git-credential
+
+# ── Diffs: delta (theme from bat/themes, run `bat cache --build`) ───────────
+[interactive]
+    diffFilter = delta --color-only
+
+[delta]
+    dark = true
+    navigate = true        # n / N jump between files
+    syntax-theme = "Catppuccin Mocha"
+    line-numbers = true
+    side-by-side = true
+    line-numbers-left-format = ""
+    line-numbers-right-format = "│ "
+
+[diff]
+    tool = nvimdiff
+    context = 3
+    colorMoved = default
+
+# ── Merges ──────────────────────────────────────────────────────────────────
+[merge]
+    tool = nvimdiff
+    conflictstyle = zdiff3  # needs git >= 2.35
+
+[mergetool]
+    prompt = false
+    keepBackup = false

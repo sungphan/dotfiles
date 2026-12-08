@@ -1,0 +1,7 @@
+git:
+  diffRenderers:
+    - command: >-
+        delta --{{colorScheme}} --paging=never --line-numbers --hyperlinks
+        --line-numbers-right-format="{np:>4} │ "
+        --hyperlinks-file-link-format="lazygit-edit://{path}:{line}"
+    - type: rawGit
