@@ -95,6 +95,37 @@ end
 vim.fn.mkdir(b .. "/src")
 vim.api.nvim_buf_set_name(source, b .. "/src/source.lua")
 vim.notify = notify
+local select, executable, snacks = vim.ui.select, vim.fn.executable, package.loaded.snacks
+local choose_stage, staging_cwd
+vim.fn.executable = function(name)
+    return name == "lazygit" and 1 or executable(name)
+end
+vim.ui.select = function(items, _, callback)
+    choose_stage = function(confirm)
+        callback(confirm and items[1] or nil)
+    end
+end
+package.loaded.snacks = {
+    lazygit = function(opts)
+        staging_cwd = opts.cwd
+    end,
+}
+staged_diff = ""
+quick.commit_message()
+assert(vim.wait(1000, function()
+    return choose_stage ~= nil
+end))
+choose_stage(false)
+assert(not staging_cwd and not prompt, "cancelled staging launched LazyGit or AI")
+choose_stage = nil
+quick.commit_message()
+assert(vim.wait(1000, function()
+    return choose_stage ~= nil
+end))
+choose_stage(true)
+assert(staging_cwd == b and not prompt, "staging must open the source repo without calling AI")
+vim.ui.select, vim.fn.executable, package.loaded.snacks = select, executable, snacks
+staged_diff = "staged diff"
 quick.commit_message()
 assert(vim.wait(1000, function()
     return accept ~= nil
@@ -134,6 +165,21 @@ end))
 assert(prompt:find("file statistics", 1, true), "large staged patch did not use file statistics")
 assert(not prompt:find("large patch line", 1, true), "large staged patch leaked into the prompt")
 assert(draft_cwd == b, "commit editor did not use its working tree")
+vim.system = system
+local git_opts = { cwd = b }
+assert(system({ "git", "config", "diff.ignoreSubmodules", "all" }, git_opts):wait(5000).code == 0)
+local gitlink = "160000," .. ("1"):rep(40) .. ",module"
+assert(system({ "git", "update-index", "--add", "--cacheinfo", gitlink }, git_opts):wait(5000).code == 0)
+vim.ui.select = function() end
+prompt = nil
+quick.commit_message()
+assert(
+    vim.wait(1000, function()
+        return prompt and prompt:find("Subproject commit", 1, true)
+    end),
+    "staged submodule was omitted when diff.ignoreSubmodules was all"
+)
+vim.ui.select = select
 vim.system, quick.backend, quick.run = system, backend, run
 vim.fn.setreg = setreg
 vim.api.nvim_win_close(commit_win, true)

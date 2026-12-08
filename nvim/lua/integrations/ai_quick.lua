@@ -392,7 +392,7 @@ function M.commit_message()
         vim.notify("The commit buffer does not belong to the current Git working tree", vim.log.levels.WARN)
         return
     end
-    local diff = { "git", "diff", "--no-ext-diff", "--no-relative", "--staged" }
+    local diff = { "git", "diff", "--no-ext-diff", "--no-relative", "--ignore-submodules=none", "--staged" }
     local function draft(result, summary)
         vim.schedule(function()
             if result.code ~= 0 then
@@ -400,7 +400,15 @@ function M.commit_message()
                 return
             end
             if vim.trim(result.stdout or "") == "" then
-                vim.notify("Stage changes first, then generate a commit message", vim.log.levels.WARN)
+                if vim.fn.executable("lazygit") == 1 then
+                    vim.ui.select({ "Open LazyGit to stage changes" }, { prompt = "No staged changes" }, function(item)
+                        if item then
+                            require("snacks").lazygit({ cwd = root })
+                        end
+                    end)
+                else
+                    vim.notify("Stage changes first, then run Space aG again", vim.log.levels.WARN)
+                end
                 return
             end
             if not summary and #result.stdout > 24 * 1024 then

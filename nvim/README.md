@@ -366,7 +366,7 @@ Files are formatted on save (Java right after saving, so saving stays fast).
 | `Space gh` | File history |
 | `Space go` | Open the file or selection on GitHub/GitLab |
 | `Space hs` / `Space hr` | Stage / reset hunk (also on a selection) |
-| `Space hS` / `Space hR` | Stage / reset buffer |
+| `Space hS` / `Space hR` | Stage / reset tracked file |
 | `Space hp` / `Space hi` | Preview hunk / inline |
 | `Space hb`, `Space hd` / `Space hD` | Blame line, diff against index / last commit |
 | `Space hq` / `Space hQ` | Hunks to quickfix: buffer / all |

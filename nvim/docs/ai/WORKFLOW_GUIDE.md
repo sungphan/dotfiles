@@ -143,10 +143,15 @@ then appears in `Space aA` and `Space aM`.
    proposed changes outside the agreed scope.
 2. Reproduce a bug before editing. Use `#{tests}` or `#{task}` for evidence, then
    rerun the original failing check. Record the command and its result.
-3. Review the diff, including new files. Stage only approved changes and check
-   the staged diff again. `Space aG` drafts the message from that staged diff,
-   using a file summary for patches over 24 KiB.
-4. Commit, push or merge only when explicitly requested for that action. Check
+3. Review the diff, including new files. For tracked files, use `Space h s`
+   to stage a hunk or `Space h S` to stage the whole file. For new, untracked
+   files, use `Space gG` and stage them in LazyGit. Review the staged diff
+   before sending it to AI.
+4. Run `Space aG` to draft from the staged diff. If nothing is staged, it
+   offers to open LazyGit in the same repository. In its Files panel, press
+   `Space` on each file you want to stage. Press `q` to return, then run
+   `Space aG` again. Patches over 24 KiB use a file summary.
+5. Commit, push or merge only when explicitly requested for that action. Check
    the effective Git identity in the current repository.
 
 The [Git hooks](../../../.githooks/) check author and committer against the
