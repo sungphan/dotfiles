@@ -154,8 +154,6 @@ function M.pick(callback)
                     callback(choice)
                 end
             end
-        elseif not item.available then
-            vim.notify(item.note or "Provider unavailable", vim.log.levels.WARN)
         else
             local ok, err = pcall(choose_model, { kind = item.kind, name = item.name }, chat, callback)
             if not ok then

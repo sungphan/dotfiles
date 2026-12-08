@@ -244,8 +244,8 @@ exec zsh               # reload; Powerlevel10k runs its wizard the first time
   install method that can replace the Stow setup with a standalone checkout.
 - **eza**: if `ls` is not in Catppuccin colours, add
   `export EZA_CONFIG_DIR="$HOME/.config/eza"` to your shell.
-- **git**: `user.name` / `user.email` in `gitconfig/.gitconfig` are mine —
-  change them on someone else's machine.
+- **git**: Set your identity before committing. Use repository-local settings
+  or [conditional includes for your SSH aliases](nvim/docs/ai/WORKFLOW_GUIDE.md#task-review-and-commit).
 
 ### Refresh tmux PATH
 

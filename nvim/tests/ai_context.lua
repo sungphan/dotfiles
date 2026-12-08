@@ -59,24 +59,27 @@ vim.cmd.vsplit()
 local commit_win = vim.api.nvim_get_current_win()
 vim.api.nvim_win_set_buf(commit_win, commit_a)
 vim.cmd.wincmd("p")
-local accept, copied
-quick.run = function(_, opts)
+local accept, copied, prompt
+quick.run = function(text, opts)
+    prompt = text
     accept = opts.on_accept
 end
 vim.fn.setreg = function(_, value)
     copied = value
 end
+local staged_diff = "staged diff"
 vim.system = function(cmd, opts, callback)
     if cmd[2] == "rev-parse" then
         return system(cmd, opts, callback)
     end
-    callback({ code = 0, stdout = "staged diff" })
+    callback({ code = 0, stdout = vim.tbl_contains(cmd, "--stat=100,70,50") and "file statistics" or staged_diff })
     return {}
 end
 quick.commit_message()
 assert(vim.wait(1000, function()
     return accept ~= nil
 end))
+assert(prompt:find(staged_diff, 1, true), "small staged patch was omitted")
 accept("message for B")
 assert(copied == "message for B", "unmatched message not copied")
 assert(vim.api.nvim_buf_get_lines(commit_a, 0, 1, false)[1] == "draft", "another repo's draft changed")
@@ -91,6 +94,14 @@ assert(vim.api.nvim_buf_get_lines(commit_b, 0, 1, false)[1] == "draft", "unedita
 vim.bo[commit_b].modifiable = true
 accept("message for B")
 assert(vim.api.nvim_buf_get_lines(commit_b, 0, 1, false)[1] == "message for B", "matching commit buffer skipped")
+prompt = nil
+staged_diff = ("large patch line\n"):rep(2000)
+quick.commit_message()
+assert(vim.wait(1000, function()
+    return prompt ~= nil
+end))
+assert(prompt:find("file statistics", 1, true), "large staged patch did not use file statistics")
+assert(not prompt:find("large patch line", 1, true), "large staged patch leaked into the prompt")
 vim.system, quick.backend, quick.run = system, backend, run
 vim.fn.setreg = setreg
 vim.api.nvim_win_close(commit_win, true)

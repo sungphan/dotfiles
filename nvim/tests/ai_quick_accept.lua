@@ -6,7 +6,8 @@ local function enter()
     vim.fn.maparg("<CR>", "n", false, true).callback()
 end
 local accepted
-local callbacks, cancelled
+local callbacks
+local cancelled = 0
 package.loaded["codecompanion.adapters"] = {
     resolve = function()
         return { type = "http" }
@@ -19,7 +20,7 @@ package.loaded["codecompanion.interactions.background"] = {
                 callbacks = opts
                 return {
                     cancel = function()
-                        cancelled = true
+                        cancelled = cancelled + 1
                     end,
                 }
             end,
@@ -33,7 +34,10 @@ local view = quick.run("test", {
     end,
 })
 enter()
-assert(vim.api.nvim_win_is_valid(view.win) and accepted == nil and not cancelled, "Enter accepts pending HTTP response")
+assert(
+    vim.api.nvim_win_is_valid(view.win) and accepted == nil and cancelled == 0,
+    "Enter accepts pending HTTP response"
+)
 callbacks.on_done({ output = { content = "complete answer" } })
 assert(vim.wait(1000, function()
     return view.ready
@@ -52,10 +56,16 @@ vim.wait(20)
 enter()
 assert(accepted == nil and vim.api.nvim_win_is_valid(view.win), "Enter accepts HTTP error")
 vim.fn.maparg("q", "n", false, true).callback()
-assert(not cancelled and not vim.api.nvim_win_is_valid(view.win), "finished error request cancelled again")
+assert(cancelled == 0 and not vim.api.nvim_win_is_valid(view.win), "finished request cancelled again")
 view = quick.run("test", { config = { kind = "HTTP", name = "openai" } })
 vim.cmd.quit()
-assert(cancelled and not vim.api.nvim_win_is_valid(view.win), ":quit did not cancel pending HTTP request")
+assert(cancelled == 1 and not vim.api.nvim_win_is_valid(view.win), ":quit did not cancel pending HTTP request once")
+view = quick.run("test", { config = { kind = "HTTP", name = "openai" } })
+vim.api.nvim_win_set_buf(view.win, view.origin_buf)
+assert(not vim.api.nvim_buf_is_valid(view.buf) and vim.api.nvim_win_is_valid(view.win))
+assert(cancelled == 2, "replacing the answer buffer did not cancel pending HTTP request")
+vim.api.nvim_win_close(view.win, true)
+assert(cancelled == 2, "closing the window cancelled the request again")
 print("PASS Enter waits for a successful HTTP answer; errors stay unaccepted")
 
 vim.fn.executable = function()

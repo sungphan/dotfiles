@@ -144,7 +144,8 @@ then appears in `Space aA` and `Space aM`.
 2. Reproduce a bug before editing. Use `#{tests}` or `#{task}` for evidence, then
    rerun the original failing check. Record the command and its result.
 3. Review the diff, including new files. Stage only approved changes and check
-   the staged diff again. `Space aG` drafts the message from that staged diff.
+   the staged diff again. `Space aG` drafts the message from that staged diff,
+   using a file summary for patches over 24 KiB.
 4. Commit, push or merge only when explicitly requested for that action. Check
    the effective Git identity in the current repository.
 
@@ -179,15 +180,20 @@ Compare both identities with the account intended for that remote. A fresh
 clone requires its own hook setup.
 
 SSH host aliases select credentials for clone, fetch and push. Git author
-identity is separate. To select it by the SSH alias recorded in the remote URL,
-add a conditional include to your personal Git config, for example:
+identity is separate. The shared Git config requires an explicit identity.
+For one checkout, set `git config --local user.name "Your Name"` and
+`git config --local user.email "you@example.com"`. To select identities by SSH
+alias across checkouts, use a machine-local Git config such as
+`${XDG_CONFIG_HOME:-$HOME/.config}/git/config`:
 
 ```gitconfig
+[includeIf "hasconfig:remote.*.url:git@personal-alias:*/**"]
+    path = ~/.gitconfig-personal
 [includeIf "hasconfig:remote.*.url:git@work-alias:*/**"]
     path = ~/.gitconfig-work
 ```
 
-Set the work name and email in that included file. A repo-local identity
+Set `[user]` name and email in each included file. A repo-local identity
 overrides the included defaults. If more than one remote matches different
 profiles, set the identity explicitly for that checkout. If you already use
 another hooks path, integrate these hooks before changing it.

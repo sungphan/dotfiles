@@ -135,8 +135,8 @@ end
 
 local function map_keys(view, job, on_accept)
     local opts = { buffer = view.buf, nowait = true, silent = true }
-    vim.api.nvim_create_autocmd("WinClosed", {
-        pattern = tostring(view.win),
+    vim.api.nvim_create_autocmd("BufWipeout", {
+        buffer = view.buf,
         once = true,
         callback = function()
             if view.done or not job then
@@ -378,7 +378,9 @@ function M.commit_message()
         text = true,
     }):wait(1500)
     local target = commit_path.code == 0 and vim.uv.fs_realpath(vim.trim(commit_path.stdout or "")) or nil
-    vim.system({ "git", "diff", "--no-ext-diff", "--staged" }, { cwd = root, text = true }, function(result)
+    local diff = { "git", "diff", "--no-ext-diff", "--staged" }
+    local system_opts = { cwd = root, text = true }
+    local function draft(result, summary)
         vim.schedule(function()
             if result.code ~= 0 then
                 vim.notify("git diff failed: " .. (result.stderr or ""), vim.log.levels.ERROR)
@@ -388,9 +390,19 @@ function M.commit_message()
                 vim.notify("Stage changes first, then generate a commit message", vim.log.levels.WARN)
                 return
             end
-            local prompt = "Write a concise Conventional Commit message for this staged diff. "
+            if not summary and #result.stdout > 24 * 1024 then
+                vim.system(vim.list_extend(diff, { "--stat=100,70,50" }), system_opts, function(stat)
+                    draft(stat, true)
+                end)
+                return
+            end
+            if summary then
+                vim.notify("Staged patch is large. Drafting from the file summary.", vim.log.levels.INFO)
+            end
+            local prompt = "Write a concise Conventional Commit message for these staged changes. "
                 .. "Output only the commit message: a subject line under 72 characters, a blank line, "
-                .. "then a short body only if it adds information. Omit AI co-author trailers, signatures, generation footers, and watermarks.\n\n````diff\n"
+                .. "then a short body only if it adds information. Omit AI co-author trailers, signatures, generation footers, and watermarks.\n\n"
+                .. (summary and "File summary:\n````\n" or "````diff\n")
                 .. result.stdout
                 .. "\n````"
             M.run(prompt, {
@@ -415,7 +427,8 @@ function M.commit_message()
                 end,
             })
         end)
-    end)
+    end
+    vim.system(diff, system_opts, draft)
 end
 
 return M

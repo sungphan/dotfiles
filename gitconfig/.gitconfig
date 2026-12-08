@@ -1,6 +1,5 @@
 [user]
-    name = Phan Đức Sung
-    email = aki18082002@gmail.com
+    useConfigOnly = true
 
 [core]
     editor = nvim
