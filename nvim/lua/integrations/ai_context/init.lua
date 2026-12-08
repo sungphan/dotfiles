@@ -5,10 +5,28 @@
 -- modules (chat_render + cli_render) rather than plain callbacks: CodeCompanion
 -- only sends callback-style context to chats.
 local M = {}
+local project = require("helper.project")
 
 M.max_lines = 200
 
 local neotest_client
+
+local function absolute_path(path)
+    if type(path) ~= "string" or path == "" then
+        return nil
+    end
+    path = vim.fs.normalize(path)
+    if path:sub(1, 1) == "/" or path:match("^%a:/") then
+        local resolved = vim.uv.fs_realpath(path)
+        local parent = not resolved and vim.uv.fs_realpath(vim.fs.dirname(path))
+        return resolved or (parent and vim.fs.joinpath(parent, vim.fs.basename(path))) or path
+    end
+end
+
+local function in_project(root, path)
+    path = absolute_path(path)
+    return path and vim.fs.relpath(root, path) ~= nil and vim.fs.root(root, ".git") == vim.fs.root(path, ".git")
+end
 
 ---neotest consumer: keeps a handle on the client so results can be read later.
 ---@param client neotest.Client
@@ -44,19 +62,33 @@ end
 
 ---Failed tests from the latest neotest runs, with errors and output.
 ---@return string|nil text, string|nil reason
-function M.failed_tests()
+function M.failed_tests(root)
+    root = absolute_path(root)
+    if not root then
+        return nil, "Open a project file before adding test results."
+    end
     if not neotest_client then
-        return nil, "No neotest results yet. Run tests first (Space t…)."
+        return nil, "Run tests in this project first (Space n t)."
     end
     local ok, neotest = pcall(require, "neotest")
     local adapter_ids = ok and neotest.state and neotest.state.adapter_ids() or {}
     local sections = {}
     local failed, total = 0, 0
     local passed, skipped, pending = 0, 0, 0
+    local matches = {}
     for _, adapter_id in ipairs(adapter_ids) do
         local results = neotest_client:get_results(adapter_id) or {}
         local failing = {}
         for pos_id, result in pairs(results) do
+            local position = neotest_client.get_position
+                and neotest_client:get_position(pos_id, { adapter = adapter_id })
+            local path = position and position:data().path or pos_id:match("^(.-)::") or pos_id
+            if matches[path] == nil then
+                matches[path] = in_project(root, path) == true
+            end
+            if not matches[path] then
+                goto continue
+            end
             total = total + 1
             if result.status == "failed" then
                 failing[pos_id] = result
@@ -67,6 +99,7 @@ function M.failed_tests()
             else
                 pending = pending + 1
             end
+            ::continue::
         end
         local ids = vim.tbl_keys(failing)
         table.sort(ids)
@@ -106,7 +139,7 @@ function M.failed_tests()
         end
     end
     if total == 0 then
-        return nil, "No neotest results yet. Run tests first (Space t…)."
+        return nil, "No test results for this project. Run tests first (Space n t)."
     end
     local summary =
         string.format("Latest neotest results: %d passed, %d skipped, %d pending/other.", passed, skipped, pending)
@@ -123,17 +156,23 @@ end
 
 ---Output of the most recent overseer task.
 ---@return string|nil text, string|nil reason
-function M.latest_task()
+function M.latest_task(root)
+    root = absolute_path(root)
+    if not root then
+        return nil, "Open a project file before adding task output."
+    end
     local ok, overseer = pcall(require, "overseer")
     if not ok then
         return nil, "overseer.nvim is not loaded. Run a task first (Space or)."
     end
     local latest, ambiguous
     for _, task in ipairs(overseer.list_tasks({ include_ephemeral = true })) do
-        if task.time_start and (not latest or task.time_start > latest.time_start) then
-            latest, ambiguous = task, false
-        elseif latest and task.time_start == latest.time_start then
-            ambiguous = true
+        if task.time_start and in_project(root, task.cwd) then
+            if not latest or task.time_start > latest.time_start then
+                latest, ambiguous = task, false
+            elseif task.time_start == latest.time_start then
+                ambiguous = true
+            end
         end
     end
     -- Overseer timestamps have one-second precision; do not send an arbitrary task's output.
@@ -141,10 +180,10 @@ function M.latest_task()
         return nil, "Multiple tasks started in the same second. Add the intended task's output explicitly."
     end
     if not latest then
-        return nil, "No overseer task has run yet (Space or)."
+        return nil, "No Overseer task has run in this project (Space or)."
     end
     local bufnr = latest:get_bufnr()
-    local lines = bufnr and vim.api.nvim_buf_get_lines(bufnr, 0, -1, false) or {}
+    local lines = bufnr and vim.api.nvim_buf_is_valid(bufnr) and vim.api.nvim_buf_get_lines(bufnr, 0, -1, false) or {}
     while #lines > 0 and vim.trim(lines[#lines]) == "" do
         table.remove(lines)
     end
@@ -159,23 +198,23 @@ function M.latest_task()
 end
 
 ---Build a CodeCompanion editor-context module around a text producer.
----@param producer fun(): string|nil, string|nil
+---@param producer fun(root: string|nil): string|nil, string|nil
 ---@param label string Inline label used in CLI prompts
 ---@param tag string
 function M.module(producer, label, tag)
     local Module = {}
 
     function Module.new(args)
+        local bufnr = args.buffer_context and args.buffer_context.bufnr
+        local root = bufnr and vim.api.nvim_buf_is_valid(bufnr) and project.root(bufnr) or nil
         return setmetatable({
             Chat = args.Chat,
-            config = args.config,
-            params = args.params,
-            target = args.target,
+            root = root,
         }, { __index = Module })
     end
 
     function Module:chat_render()
-        local text, reason = producer()
+        local text, reason = producer(self.root)
         if not text then
             return vim.notify(reason, vim.log.levels.WARN)
         end
@@ -186,7 +225,20 @@ function M.module(producer, label, tag)
     end
 
     function Module:cli_render()
-        local text, reason = producer()
+        local cli = package.loaded["codecompanion.interactions.cli"]
+        local root = absolute_path(self.root)
+        if cli and root then
+            local session = cli.last_cli()
+            local cwd = vim.fn.getcwd()
+            if session then
+                cwd = vim.api.nvim_buf_get_name(session.bufnr):match("^term://(.-)//%d+:")
+            end
+            if not in_project(root, cwd) then
+                vim.notify("Open a CLI agent in this project before sending its output.", vim.log.levels.WARN)
+                return nil
+            end
+        end
+        local text, reason = producer(root)
         if not text then
             vim.notify(reason, vim.log.levels.WARN)
             return nil

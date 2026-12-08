@@ -34,6 +34,26 @@ local function cli(prompt, opts)
     end
 end
 
+local function cli_with_output(kind, prompt)
+    return function()
+        if not require("codecompanion.config").can_send_code() then
+            vim.notify("CodeCompanion is configured to withhold editor context", vim.log.levels.WARN)
+            return
+        end
+        local agent = require("codecompanion.interactions.cli")
+        local context = require("codecompanion.utils.context").get(0)
+        local module = require("integrations.ai_context." .. kind).new({ buffer_context = context })
+        local session = agent.last_cli() or agent.create()
+        if not session then
+            return
+        end
+        local output = module:cli_render()
+        if output then
+            session:send(prompt .. "\n\n" .. output.block, { submit = true })
+        end
+    end
+end
+
 local codex_command = vim.fn.has("win32") ~= 0 and { "cmd.exe", "/d", "/s", "/c", "codex-acp" } or { "codex-acp" }
 
 local function antigravity_adapter()
@@ -385,12 +405,12 @@ return {
             },
             {
                 "<leader>aX",
-                cli("#{tests} Fix these failing tests. Find the root cause first.", { focus = false, submit = true }),
+                cli_with_output("tests", "Fix these failing tests. Find the root cause first."),
                 desc = "AI CLI: Fix Failing Tests",
             },
             {
                 "<leader>aO",
-                cli("#{task} This is the latest task output. Fix the problems it shows.", { focus = false, submit = true }),
+                cli_with_output("task", "Fix the problems shown in this task output."),
                 desc = "AI CLI: Fix Task Output",
             },
         },
@@ -707,12 +727,12 @@ return {
                     editor_context = {
                         tests = {
                             path = "integrations.ai_context.tests",
-                            description = "Failing tests from the latest neotest runs",
+                            description = "Failing tests from this project's latest Neotest runs",
                             opts = { contains_code = true, interactions = { "chat", "cli" } },
                         },
                         task = {
                             path = "integrations.ai_context.task",
-                            description = "Output of the latest overseer task",
+                            description = "Output of this project's latest Overseer task",
                             opts = { contains_code = true, interactions = { "chat", "cli" } },
                         },
                     },

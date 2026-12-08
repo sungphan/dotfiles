@@ -73,9 +73,11 @@ Other skills (`codebase-exploration`, `test-driven-development`,
 
 ## Test and task loop
 
-1. Run tests with neotest (`Space t…`) or a task with overseer (`Space or`).
+1. Run tests with Neotest (`Space nt`, `Space nf` or `Space nT`) or a task with
+   Overseer (`Space or`).
 2. `Space aX` sends failing tests to the CLI agent; `Space aO` sends the latest
-   task output. In a chat, type `#{tests}` or `#{task}`.
+   task output. Both use the current file's project. In a chat, type
+   `#{tests}` or `#{task}` to use the chat's source project.
 3. Review the agent's edits with `Space av` (Diffview), accept or revert hunks.
 
 ## Keymaps

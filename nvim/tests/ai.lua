@@ -218,26 +218,31 @@ print("PASS HTTP providers, backend picker catalog and chat winbar")
 
 -- #{tests} and #{task} editor context
 local ai_context = require("integrations.ai_context")
+local test_root = vim.fn.getcwd()
+local test_path = test_root .. "/test_a.py"
 local output_file = vim.fn.tempname()
 vim.fn.writefile({ "\27[31mAssertionError: 1 != 2\27[0m" }, output_file)
 package.loaded["neotest"] = { state = { adapter_ids = function() return { "python" } end } }
 ai_context.neotest_consumer({
     get_results = function()
         return {
-            ["/p/test_a.py"] = { status = "failed" },
-            ["/p/test_a.py::TestX"] = { status = "failed" },
-            ["/p/test_a.py::TestX::test_one"] = { status = "failed", output = output_file, errors = { { message = "boom", line = 4 } } },
-            ["/p/test_a.py::TestX::test_two"] = { status = "passed" },
+            [test_path] = { status = "failed" },
+            [test_path .. "::TestX"] = { status = "failed" },
+            [test_path .. "::TestX::test_one"] = { status = "failed", output = output_file, errors = { { message = "boom", line = 4 } } },
+            [test_path .. "::TestX::test_two"] = { status = "passed" },
         }
     end,
 })
-local text = ai_context.failed_tests()
+local text = ai_context.failed_tests(test_root)
 assert(text:find("1 failing test", 1, true), text)
-assert(text:find("test_one", 1, true) and not text:find("### /p/test_a.py::TestX\n", 1, true), "namespace reported as a leaf")
+assert(text:find("test_one", 1, true) and not text:find("### test_a.py::TestX\n", 1, true), "namespace reported as a leaf")
 assert(text:find("line 5: boom", 1, true) and text:find("AssertionError: 1 != 2", 1, true) and not text:find("\27", 1, true))
 local Module = require("integrations.ai_context.tests")
-local rendered = Module.new({}):cli_render()
+local test_buf = vim.api.nvim_create_buf(false, false)
+vim.api.nvim_buf_set_name(test_buf, test_path)
+local rendered = Module.new({ buffer_context = { bufnr = test_buf } }):cli_render()
 assert(rendered.inline == "the failing tests" and rendered.block:find("test_one", 1, true))
+vim.api.nvim_buf_delete(test_buf, { force = true })
 package.loaded["neotest"] = nil
 print("PASS #{tests} reports leaf failures with errors and clean output")
 
