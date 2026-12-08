@@ -412,6 +412,55 @@ function M.selection_menu()
     menu:mount()
 end
 
+-- Workflow prompts are thin: the logic lives in the shared Agent Skills
+-- (~/.agents/skills). HTTP chats load the skill through CodeCompanion; ACP
+-- agents get an instruction naming the skill and its SKILL.md.
+local function workflow_prompt(spec)
+    local skill_path = vim.fs.joinpath(vim.fn.expand("~/.agents/skills"), spec.skill, "SKILL.md")
+    local instruction = require("integrations.ai_skills").instruction({ name = spec.skill, path = skill_path })
+    return {
+        interaction = "chat",
+        description = spec.description,
+        opts = {
+            alias = spec.alias,
+            auto_submit = spec.auto_submit == true,
+            index = spec.index,
+            modes = { "n" },
+            stop_context_insertion = true,
+        },
+        skills = { spec.skill },
+        prompts = {
+            {
+                role = "user",
+                content = instruction .. "\n\n" .. spec.content,
+            },
+        },
+    }
+end
+
+function M.workflows()
+    return {
+        { alias = "feature", label = "Feature: plan → implement → verify" },
+        { alias = "bug", label = "Bug: reproduce → root cause → fix" },
+        { alias = "refactor", label = "Refactor: safe, incremental" },
+        { alias = "review", label = "Review: uncommitted changes" },
+        { alias = "docs", label = "Docs: research a library" },
+    }
+end
+
+function M.pick_workflow()
+    vim.ui.select(M.workflows(), {
+        prompt = "AI workflow",
+        format_item = function(item)
+            return item.label
+        end,
+    }, function(item)
+        if item then
+            require("codecompanion").prompt(item.alias)
+        end
+    end)
+end
+
 function M.prompt_library()
     return {
         ["Explain selection"] = {
@@ -598,51 +647,42 @@ function M.prompt_library()
                 },
             },
         },
-        ["Plan, implement, review"] = {
-            interaction = "workflow",
-            description = "Agree a plan, implement it, then self-review the changes",
-            opts = {
-                alias = "plan_implement_review",
-                index = 75,
-                is_workflow = true,
-                modes = { "n" },
-                stop_context_insertion = true,
-            },
-            prompts = {
-                {
-                    {
-                        role = "user",
-                        content = "Before changing anything, investigate the codebase and write a short implementation plan "
-                            .. "for the task below: the files to touch, the approach, risks, and how to verify it. "
-                            .. "Do not edit files yet. Wait for my approval.\n\nTask: ",
-                        opts = {
-                            auto_submit = false,
-                        },
-                    },
-                },
-                {
-                    {
-                        role = "user",
-                        content = "The plan is approved. Implement it now, keeping changes focused. "
-                            .. "Run the relevant tests or checks when you can.",
-                        opts = {
-                            auto_submit = false,
-                        },
-                    },
-                },
-                {
-                    {
-                        role = "user",
-                        content = "Review your own changes as a strict reviewer: correctness, edge cases, missing tests, "
-                            .. "and anything left unfinished. Fix real problems, then summarise what changed and what "
-                            .. "I should check in the diff review (<leader>av).",
-                        opts = {
-                            auto_submit = true,
-                        },
-                    },
-                },
-            },
-        },
+        ["Feature: plan → implement → verify"] = workflow_prompt({
+            alias = "feature",
+            index = 75,
+            skill = "feature-implementation",
+            description = "Implement a feature end to end with a plan, tests and self-review",
+            content = "Task: ",
+        }),
+        ["Bug: reproduce → root cause → fix"] = workflow_prompt({
+            alias = "bug",
+            index = 76,
+            skill = "bug-investigation",
+            description = "Investigate a bug, add a regression test and fix the root cause",
+            content = "Symptom (add #{tests}, #{task} or #{diagnostics} for real output): ",
+        }),
+        ["Refactor: safe, incremental"] = workflow_prompt({
+            alias = "refactor",
+            index = 77,
+            skill = "refactoring",
+            description = "Refactor without behaviour changes, verified by tests",
+            content = "What to refactor and why: ",
+        }),
+        ["Review: uncommitted changes"] = workflow_prompt({
+            alias = "review",
+            index = 78,
+            skill = "code-review",
+            description = "Review the working tree diff and report actionable findings",
+            content = "Review my uncommitted changes (`git diff HEAD`). Report only verified findings.",
+            auto_submit = true,
+        }),
+        ["Docs: research a library"] = workflow_prompt({
+            alias = "docs",
+            index = 79,
+            skill = "documentation",
+            description = "Answer from official docs for the pinned version, with sources",
+            content = "Use Context7 if it is available. Library and question: ",
+        }),
         ["Commit message"] = {
             interaction = "chat",
             description = "Generate a Conventional Commit message from staged changes",

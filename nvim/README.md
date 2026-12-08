@@ -410,6 +410,9 @@ Files are formatted on save (Java right after saving, so saving stays fast).
 | `Space uh` / `Space un` | Notification history / dismiss |
 | `Space up` / `Space uP` | Plugin load profile / Lua profiler |
 
+Use `:TermGitPush` to push or `:TermGitPushF` to push with
+`--force-with-lease`. Both are available from a fresh Neovim session.
+
 ### AI (CodeCompanion + Codex ACP)
 
 | Key | Mode | Action |
@@ -426,13 +429,35 @@ Files are formatted on save (Java right after saving, so saving stays fast).
 | `Space ar` / `Space aS` | Normal | Refresh cache / stop the request |
 | `Space aj` | Normal / Visual | Add a skill to the chat / run a skill on the selection (also `/skill`) |
 | `Space ag` | Normal/Visual | Inline edit (`:CodeCompanion`, HTTP adapter) |
-| `Space aw` | Normal | Plan → implement → review workflow |
-| `Space a/` | Normal/Visual | Quick one-shot answer via `claude -p` / `codex exec` |
-| `Space aG` | Normal | Commit message for staged changes (`<CR>` inserts it) |
+| `Space aw` | Normal | Feature workflow (plan → implement → verify) |
+| `Space a,` | Normal | Choose and save Quick AI provider/profile/model, or copy this chat’s settings |
+| `Space a/` | Normal/Visual | Quick answer using the saved provider/model |
+| `Space aG` | Normal | Commit message for staged changes |
 | `Space ak` / `Space aK` | Normal/Visual | Prompt the CLI agent / resume its session |
 | `Space a.` | Normal/Visual | Send the buffer or selection to the CLI agent |
 | `Space aD` / `Space aT` | Normal | CLI agent: fix diagnostics / fix last terminal output |
-| `Space a1` / `Space a2` | Normal | Start Claude Code / Codex CLI in a Neovim terminal |
+| `Space a1` / `Space a2` | Normal | Start Claude Personal on macOS/Linux (default Claude on Windows) / Codex CLI |
+| `Space aA` | Normal | New chat with any agent or provider (ACP / HTTP / CLI) |
+| `Space aW` | Normal | Pick a workflow: feature, bug, refactor, review, docs |
+| `Space aX` / `Space aO` | Normal | CLI agent: fix failing tests / fix latest task output |
+
+Full AI workflow docs — architecture, workflows, keymaps, MCP, validation:
+[`docs/ai/`](docs/ai/WORKFLOW_GUIDE.md). Shared Agent Skills live in
+[`../agents/skills`](../agents/skills).
+
+Quick AI (`a/` and `aG`) shares one saved selection in Neovim’s state directory.
+The first request asks you to choose; `Space a,` changes it. “Use this chat”
+copies only the current chat’s provider/profile/model, not its history, and
+does not follow later chat changes. No credentials are saved and an unavailable
+provider never falls back to another account. HTTP uses CodeCompanion’s adapter;
+CLI quick answers support Claude Personal, Claude default and Codex. For CLI
+models, use the connected chat’s model list or enter the model ID manually.
+
+The picker shows providers with an API key or an installed CLI. GitHub Copilot
+uses its own sign-in. An installed CLI still needs working credentials. Press
+Enter after a successful response to insert it. If the source window changed
+files, the answer is copied. For `aG`, Enter inserts into an open commit buffer
+for the same repository or copies the message. Press `q` or Esc to cancel and close.
 
 In a chat: `Enter` or `Ctrl+s` sends, `q` stops, `ga` changes the model, `?`
 lists every chat key, `#{buffer}` adds the current file, `/file` and `/buffer`

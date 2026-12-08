@@ -1,5 +1,11 @@
 vim.opt.rtp:prepend(vim.fn.getcwd())
 local quick = require("integrations.ai_quick")
+local quick_settings = require("integrations.ai_quick_config")
+local get_settings = quick_settings.get
+quick_settings.get = function()
+    return { kind = "CLI", name = "codex" }
+end
+
 local fixture = vim.fn.tempname() .. "-ai-context"
 vim.fn.mkdir(fixture, "p")
 fixture = assert(vim.uv.fs_realpath(fixture))
@@ -101,3 +107,17 @@ event("RequestFinished", { id = "b", bufnr = 2 })
 event("ToolApprovalFinished", { bufnr = 2 })
 assert(status._state.requests == 0 and status._state.approvals == 0, "finished requests remain busy")
 print("PASS stopping one chat preserves other requests and approvals")
+
+quick_settings.get = get_settings
+
+for _, finish_event in ipairs({ "CLIApprovalFinished", "CLISubmitted", "CLIClosed" }) do
+    event("CLIApprovalRequested", { bufnr = 101 })
+    event("CLIApprovalRequested", { bufnr = 102 })
+    event(finish_event, { bufnr = 101 })
+    assert(status._state.cli_waiting, finish_event .. " hides another CLI approval")
+    event(finish_event, { bufnr = 999 })
+    assert(status._state.cli_waiting, "unrelated CLI clears pending approval")
+    event(finish_event, { bufnr = 102 })
+    assert(not status._state.cli_waiting, "finished CLI approval remains visible")
+end
+print("PASS CLI approval state stays isolated across sessions")

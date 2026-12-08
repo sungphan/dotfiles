@@ -177,9 +177,14 @@ if wk then
         { "<leader>aT", desc = "CLI: Fix Terminal Output", icon = { icon = "", color = "orange" } },
         { "<leader>a1", desc = "Start Claude Code CLI", icon = { icon = "󰚩", color = "orange" } },
         { "<leader>a2", desc = "Start Codex CLI", icon = { icon = "󰚩", color = "cyan" } },
+        { "<leader>a,", desc = "Quick AI Provider / Model", icon = { icon = "󱐋", color = "yellow" } },
         { "<leader>a/", desc = "Quick AI Answer", icon = { icon = "󱐋", color = "yellow" }, mode = { "n", "v" } },
         { "<leader>aG", desc = "AI Commit Message", icon = { icon = "", color = "green" } },
-        { "<leader>aw", desc = "Plan → Implement → Review", icon = { icon = "󰙅", color = "purple" } },
+        { "<leader>aw", desc = "Feature Workflow", icon = { icon = "󰙅", color = "purple" } },
+        { "<leader>aW", desc = "Pick AI Workflow", icon = { icon = "󰙅", color = "purple" } },
+        { "<leader>aA", desc = "New Chat: Agent / Provider", icon = { icon = "󰚩", color = "green" } },
+        { "<leader>aX", desc = "CLI: Fix Failing Tests", icon = { icon = "󰙨", color = "red" } },
+        { "<leader>aO", desc = "CLI: Fix Task Output", icon = { icon = "", color = "red" } },
 
         {
             "<leader>l",

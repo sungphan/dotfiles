@@ -22,6 +22,10 @@ add_adapter("neotest-java")
 
 neotest.setup({
     adapters = adapters,
+    -- Lets AI chats and CLI agents read failing tests via #{tests}.
+    consumers = {
+        sungp_ai = require("integrations.ai_context").neotest_consumer,
+    },
     quickfix = {
         open = false,
     },

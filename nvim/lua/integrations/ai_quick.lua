@@ -1,12 +1,4 @@
--- One-shot AI answers through the native CLIs (`claude -p`, `codex exec`).
---
--- ACP chats are great for multi-turn agent work, but they pay for a session
--- handshake. Small, single-answer jobs (commit messages, "what does this
--- error mean?") are faster as a headless CLI call streamed into a float.
---
--- Pick the CLI with `vim.g.sungp_ai_quick_cli = "claude" | "codex"` (default:
--- the first one installed, Claude first) and, optionally, the Claude model
--- with `vim.g.sungp_ai_quick_model` (e.g. "haiku"; default: your CLI default).
+-- One-shot answers using a saved provider/profile/model, separate from chat history.
 local M = {}
 
 local function project_root()
@@ -14,29 +6,35 @@ local function project_root()
     return ok and project.root() or vim.fn.getcwd()
 end
 
-function M.backend()
-    local preferred = vim.g.sungp_ai_quick_cli
-    if preferred and vim.fn.executable(preferred) == 1 then
-        return preferred
+function M.backend(choice)
+    choice = choice or require("integrations.ai_quick_config").get()
+    if not choice or choice.kind ~= "CLI" then
+        return nil
     end
-    for _, name in ipairs({ "claude", "codex" }) do
-        if vim.fn.executable(name) == 1 then
-            return name
-        end
-    end
-    return nil
+    local name = choice.name == "codex" and "codex" or "claude"
+    return vim.fn.executable(name) == 1 and name or nil
 end
 
 ---Build the headless command for a backend. The prompt always goes on stdin,
 ---so large diffs never hit argv limits.
 ---@param backend string
 ---@return string[]
-function M.command(backend)
+function M.command(backend, choice)
+    local model = vim.g.sungp_ai_quick_model
+    if choice then
+        model = choice.model
+    end
     if backend == "claude" then
-        local cmd = { "claude", "-p" }
+        local cmd = { "claude" }
+        if choice and choice.name == "claude_personal" then
+            local agent = require("codecompanion.config").interactions.cli.agents.claude_personal
+            assert(agent and vim.fn.has("win32") == 0, "Claude Personal launcher unavailable on this platform")
+            cmd = vim.list_extend({ agent.cmd }, vim.deepcopy(agent.args or {}))
+        end
+        table.insert(cmd, "-p")
         -- Unset by default: some gateways reject aliases such as "haiku".
-        if type(vim.g.sungp_ai_quick_model) == "string" and vim.g.sungp_ai_quick_model ~= "" then
-            vim.list_extend(cmd, { "--model", vim.g.sungp_ai_quick_model })
+        if type(model) == "string" and model ~= "" then
+            vim.list_extend(cmd, { "--model", model })
         end
         return vim.list_extend(cmd, {
             "--output-format",
@@ -50,7 +48,12 @@ function M.command(backend)
             "--no-session-persistence",
         })
     end
-    return { "codex", "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "-" }
+    local cmd = { "codex", "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only" }
+    if type(model) == "string" and model ~= "" then
+        vim.list_extend(cmd, { "--model", model })
+    end
+    table.insert(cmd, "-")
+    return cmd
 end
 
 ---Turn one line of Claude's stream-json output into text to append.
@@ -81,6 +84,7 @@ function M.parse_claude_line(line, state)
         )
     elseif event.type == "result" then
         if event.is_error then
+            state.failed = true
             return "\n\n[error] " .. tostring(event.result or event.subtype or "request failed")
         end
         -- Only fall back to the final result when nothing streamed.
@@ -91,7 +95,7 @@ function M.parse_claude_line(line, state)
     return nil
 end
 
-local function open_float(title, origin_win)
+local function open_float(title, origin_win, origin_buf)
     local buf = vim.api.nvim_create_buf(false, true)
     vim.bo[buf].bufhidden = "wipe"
     vim.bo[buf].filetype = "markdown"
@@ -107,13 +111,13 @@ local function open_float(title, origin_win)
         border = "rounded",
         title = " " .. title .. " ",
         title_pos = "center",
-        footer = " q close · y yank · <CR> insert ",
+        footer = " waiting · q cancel ",
         footer_pos = "center",
     })
     vim.wo[win].wrap = true
     vim.wo[win].linebreak = true
     vim.wo[win].winhighlight = "Normal:Normal,FloatBorder:WinSeparator"
-    return { buf = buf, win = win, origin = origin_win }
+    return { buf = buf, win = win, origin = origin_win, origin_buf = origin_buf }
 end
 
 local function text_of(view)
@@ -132,7 +136,9 @@ end
 local function map_keys(view, job, on_accept)
     local opts = { buffer = view.buf, nowait = true, silent = true }
     local function quit()
-        if job and not job:is_closing() then
+        if job and job.cancel then
+            job:cancel()
+        elseif job and not job:is_closing() then
             job:kill(15)
         end
         close(view)
@@ -144,13 +150,20 @@ local function map_keys(view, job, on_accept)
         vim.notify("AI answer copied", vim.log.levels.INFO)
     end, opts)
     vim.keymap.set("n", "<CR>", function()
+        if not view.ready then
+            vim.notify("No completed successful answer yet", vim.log.levels.INFO)
+            return
+        end
         local text = text_of(view)
         close(view)
         if on_accept then
             on_accept(text)
-        elseif vim.api.nvim_win_is_valid(view.origin) then
+        elseif vim.api.nvim_win_is_valid(view.origin) and vim.api.nvim_win_get_buf(view.origin) == view.origin_buf then
             vim.api.nvim_set_current_win(view.origin)
             vim.api.nvim_put(vim.split(text, "\n", { plain = true }), "l", true, true)
+        else
+            vim.fn.setreg("+", text)
+            vim.notify("Source window changed; AI answer copied", vim.log.levels.INFO)
         end
     end, opts)
 end
@@ -175,20 +188,71 @@ local function append(view, chunk)
     end
 end
 
+local function finish(view, success)
+    view.ready = success and text_of(view) ~= ""
+    if vim.api.nvim_win_is_valid(view.win) then
+        vim.api.nvim_win_set_config(view.win, {
+            footer = view.ready and " q close · y yank · <CR> insert " or " no answer to accept · q close ",
+            footer_pos = "center",
+        })
+    end
+end
+
 ---Run a one-shot prompt and stream the answer into a float.
 ---@param prompt string
 ---@param opts? { title?: string, cwd?: string, on_accept?: fun(text: string) }
 function M.run(prompt, opts)
     opts = opts or {}
-    local backend = M.backend()
-    if not backend then
-        vim.notify("Install the Claude Code or Codex CLI to use quick AI answers", vim.log.levels.ERROR)
+    local settings = require("integrations.ai_quick_config")
+    local choice = opts.config or settings.get()
+    local cwd = opts.cwd or project_root()
+    local origin = opts.origin or vim.api.nvim_get_current_win()
+    local origin_buf = opts.origin_buf or vim.api.nvim_get_current_buf()
+    if not choice then
+        opts.cwd, opts.origin, opts.origin_buf = cwd, origin, origin_buf
+        settings.pick(function(selected)
+            opts.config = selected
+            M.run(prompt, opts)
+        end)
         return
     end
-
-    local cwd = opts.cwd or project_root()
-    local view = open_float((opts.title or "AI") .. " · " .. backend, vim.api.nvim_get_current_win())
+    local backend = choice.kind == "CLI" and M.backend(choice) or nil
+    if choice.kind == "CLI" and not backend then
+        vim.notify("Selected Quick AI CLI is not installed: " .. choice.name, vim.log.levels.ERROR)
+        return
+    end
+    local view = open_float((opts.title or "AI") .. " · " .. settings.label(choice), origin, origin_buf)
     vim.api.nvim_buf_set_lines(view.buf, 0, -1, false, { "" })
+    if choice.kind == "HTTP" then
+        local ok, handle = pcall(function()
+            local adapter = require("codecompanion.adapters").resolve({ name = choice.name, model = choice.model })
+            assert(adapter and adapter.type == "http", "Selected HTTP adapter unavailable")
+            local background = require("codecompanion.interactions.background").new({ adapter = adapter })
+            return background:ask({ { role = "user", content = prompt } }, {
+                silent = true,
+                on_done = function(result)
+                    vim.schedule(function()
+                        local content = result and result.output and result.output.content
+                        append(view, type(content) == "string" and content or "[error] Provider returned no text")
+                        finish(view, type(content) == "string")
+                    end)
+                end,
+                on_error = function(err)
+                    vim.schedule(function()
+                        append(view, "\n\n[error] " .. tostring(err.message or err))
+                        finish(view, false)
+                    end)
+                end,
+            })
+        end)
+        if not ok then
+            close(view)
+            vim.notify("Quick AI: " .. tostring(handle), vim.log.levels.ERROR)
+            return
+        end
+        map_keys(view, handle, opts.on_accept)
+        return view, handle
+    end
 
     local state = { streamed = false }
     local pending = ""
@@ -224,7 +288,13 @@ function M.run(prompt, opts)
     end
 
     local stderr = {}
-    local ok, job = pcall(vim.system, M.command(backend), {
+    local built, command = pcall(M.command, backend, choice)
+    if not built then
+        close(view)
+        vim.notify(tostring(command), vim.log.levels.ERROR)
+        return
+    end
+    local ok, job = pcall(vim.system, command, {
         cwd = cwd,
         stdin = prompt,
         text = true,
@@ -246,6 +316,7 @@ function M.run(prompt, opts)
             if result.code ~= 0 and result.signal ~= 15 then
                 append(view, "\n\n[" .. backend .. " exited " .. result.code .. "]\n" .. table.concat(stderr))
             end
+            finish(view, result.code == 0 and result.signal == 0 and not state.failed)
         end)
     end)
 
@@ -270,6 +341,7 @@ function M.ask()
     local filetype = vim.bo.filetype
     local file = vim.fn.expand("%:.")
     local cwd = project_root()
+    local origin, origin_buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
 
     vim.ui.input({ prompt = "Quick AI: " }, function(question)
         if not question or vim.trim(question) == "" then
@@ -279,7 +351,7 @@ function M.ask()
         if selection ~= "" then
             prompt = string.format("%s\n\nCode from %s:\n````%s\n%s\n````", question, file, filetype, selection)
         end
-        M.run(prompt, { title = "Quick AI", cwd = cwd })
+        M.run(prompt, { title = "Quick AI", cwd = cwd, origin = origin, origin_buf = origin_buf })
     end)
 end
 

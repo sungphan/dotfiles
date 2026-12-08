@@ -2,7 +2,7 @@ return {
     {
         "akinsho/toggleterm.nvim",
         version = "*",
-        cmd = { "ToggleTerm", "TermExec", "TermSelect", "ToggleTermSendCurrentLine" },
+        cmd = { "ToggleTerm", "TermExec", "TermSelect", "ToggleTermSendCurrentLine", "TermGitPush", "TermGitPushF" },
         keys = function()
             local keys = {
                 { "<C-\\>", mode = { "n", "t" }, desc = "Terminal: Toggle" },

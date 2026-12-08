@@ -7,7 +7,28 @@ local ok, err = xpcall(function()
         [[
         local root, plugins = ...
         vim.opt.rtp:prepend(root)
-        vim.opt.rtp:append(plugins .. '/toggleterm.nvim')
+        vim.opt.rtp:prepend(plugins .. '/lazy.nvim')
+        vim.o.loadplugins = true
+        local spec = require('plugins.terminal')[1]
+        local configure = spec.config
+        local captured
+        spec.config = function(...)
+            configure(...)
+            require('toggleterm').exec = function(command) captured = command end
+        end
+        require('lazy').setup({
+            spec = { spec }, root = plugins,
+            lockfile = vim.fn.tempname() .. '-terminal-lock.json',
+            defaults = { lazy = true }, install = { missing = false },
+            checker = { enabled = false }, change_detection = { enabled = false },
+        })
+        assert(not require('lazy.core.config').plugins['toggleterm.nvim']._.loaded)
+        assert(vim.fn.exists(':TermGitPush') == 2, 'TermGitPush missing before terminal load')
+        assert(vim.fn.exists(':TermGitPushF') == 2, 'TermGitPushF missing before terminal load')
+        vim.cmd.TermGitPush()
+        assert(captured == 'git push')
+        vim.cmd.TermGitPushF()
+        assert(captured == 'git push --force-with-lease')
         _G.original_shell = {vim.o.shell, vim.o.shellcmdflag}
         require('integrations.toggleterm')
         assert(vim.deep_equal(original_shell, {vim.o.shell, vim.o.shellcmdflag}))

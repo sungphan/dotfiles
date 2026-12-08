@@ -391,6 +391,9 @@ File được format khi lưu (Java format ngay sau khi lưu để lưu vẫn nh
 | `Space uh` / `Space un` | Lịch sử thông báo / ẩn thông báo |
 | `Space up` / `Space uP` | Thời gian nạp plugin / profiler Lua |
 
+Dùng `:TermGitPush` để push hoặc `:TermGitPushF` để push với
+`--force-with-lease`. Cả hai dùng được ngay khi mở Neovim.
+
 ### AI (CodeCompanion + Codex ACP)
 
 | Phím | Chế độ | Chức năng |
@@ -407,13 +410,33 @@ File được format khi lưu (Java format ngay sau khi lưu để lưu vẫn nh
 | `Space ar` / `Space aS` | Normal | Làm mới cache / dừng yêu cầu |
 | `Space aj` | Normal / Visual | Thêm skill vào chat / chạy skill trên vùng chọn (hoặc `/skill`) |
 | `Space ag` | Normal/Visual | Sửa inline (`:CodeCompanion`, adapter HTTP) |
-| `Space aw` | Normal | Workflow lập kế hoạch → làm → tự review |
-| `Space a/` | Normal/Visual | Hỏi nhanh một lần qua `claude -p` / `codex exec` |
-| `Space aG` | Normal | Viết commit message cho thay đổi đã stage (`<CR>` để chèn) |
+| `Space aw` | Normal | Workflow feature (kế hoạch → làm → kiểm tra) |
+| `Space a,` | Normal | Chọn và nhớ provider/profile/model Quick AI, hoặc lấy cấu hình chat đang mở |
+| `Space a/` | Normal/Visual | Hỏi nhanh bằng provider/model đã chọn |
+| `Space aG` | Normal | Viết commit message cho thay đổi đã stage |
 | `Space ak` / `Space aK` | Normal/Visual | Gửi prompt cho CLI agent / tiếp tục phiên cũ |
 | `Space a.` | Normal/Visual | Gửi buffer hoặc vùng chọn sang CLI agent |
 | `Space aD` / `Space aT` | Normal | CLI agent: sửa lỗi LSP / sửa theo output terminal gần nhất |
-| `Space a1` / `Space a2` | Normal | Mở Claude Code / Codex CLI trong terminal Neovim |
+| `Space a1` / `Space a2` | Normal | Mở Claude Personal trên macOS/Linux (Claude mặc định trên Windows) / Codex CLI |
+| `Space aA` | Normal | Chat mới với agent hoặc provider bất kỳ (ACP / HTTP / CLI) |
+| `Space aW` | Normal | Chọn workflow: feature, bug, refactor, review, docs |
+| `Space aX` / `Space aO` | Normal | CLI agent: sửa test đang fail / sửa theo output task gần nhất |
+
+Tài liệu đầy đủ về workflow AI (kiến trúc, workflow, phím, MCP, kiểm tra):
+[`docs/ai/`](docs/ai/WORKFLOW_GUIDE.md). Thư viện skill dùng chung nằm ở
+[`../agents/skills`](../agents/skills).
+
+Quick AI (`a/` và `aG`) dùng chung lựa chọn được lưu trong thư mục state của Neovim.
+Lần đầu sẽ hỏi provider/model; `Space a,` để đổi. “Use this chat” chỉ lấy
+provider/profile/model của chat đang mở, không lấy lịch sử hay tự theo các lần
+đổi chat sau đó. Không lưu credentials và không tự đổi tài khoản khi lỗi.
+HTTP dùng adapter CodeCompanion; CLI hỗ trợ Claude Personal, Claude mặc định và
+Codex. Với CLI, chọn model từ chat đã kết nối hoặc nhập model ID trực tiếp.
+
+Menu chỉ hiện provider có API key hoặc CLI đã cài. Copilot dùng đăng nhập riêng. CLI vẫn cần thông tin xác thực.
+Trong popup, Enter chỉ nhận kết quả sau khi yêu cầu thành công. Nếu cửa sổ gốc
+đã đổi file, kết quả được copy. Với `aG`, Enter chèn vào buffer commit của đúng
+repo nếu đang mở, hoặc copy vào clipboard. Nhấn `q` hoặc Esc để hủy và đóng.
 
 Trong chat: `Enter` hoặc `Ctrl+s` để gửi, `q` dừng, `ga` đổi model, `?` xem
 mọi phím của chat, `#{buffer}` thêm file đang mở, `/file` và `/buffer` chọn

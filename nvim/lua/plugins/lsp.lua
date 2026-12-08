@@ -32,6 +32,8 @@ local defer_on_filetype = require("helper.utils").defer_plugin_on_filetype
 local defer_after_vimenter = require("helper.utils").defer_plugin_after_vimenter
 
 local mason_tools = {
+    -- Structural search/rewrite for AI agents (refactoring skill) and humans.
+    "ast-grep",
     "clang-format",
     "copilot-language-server",
     "gomodifytags",

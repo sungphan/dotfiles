@@ -48,7 +48,7 @@ local function adapter_label(data)
     return name
 end
 
-local requests, approvals = {}, {}
+local requests, approvals, cli_approvals = {}, {}, {}
 
 on("CodeCompanionRequestStarted", function(data)
     requests[data.id or data.bufnr or 0] = data.bufnr or 0
@@ -77,12 +77,14 @@ on("CodeCompanionToolApprovalFinished", function(data)
     approvals[data.bufnr or 0] = nil
     state.approvals = vim.tbl_count(approvals)
 end)
-on("CodeCompanionCLIApprovalRequested", function()
+on("CodeCompanionCLIApprovalRequested", function(data)
+    cli_approvals[data.bufnr or 0] = true
     state.cli_waiting = true
 end)
 for _, pattern in ipairs({ "CodeCompanionCLIApprovalFinished", "CodeCompanionCLISubmitted", "CodeCompanionCLIClosed" }) do
-    on(pattern, function()
-        state.cli_waiting = false
+    on(pattern, function(data)
+        cli_approvals[data.bufnr or 0] = nil
+        state.cli_waiting = next(cli_approvals) ~= nil
     end)
 end
 for _, pattern in ipairs({ "CodeCompanionChatModel", "CodeCompanionChatAdapter", "CodeCompanionChatCreated" }) do

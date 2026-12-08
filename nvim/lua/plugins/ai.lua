@@ -2,6 +2,7 @@ local plugin_data_home = vim.fs.joinpath(vim.fn.stdpath("data"), "nvim-config")
 local codex_sqlite_home = vim.fs.joinpath(plugin_data_home, "codex-sqlite")
 local selection_actions = require("integrations.codecompanion")
 local ai_skills = require("integrations.ai_skills")
+local ai_adapters = require("integrations.ai_adapters")
 
 local function quick()
     return require("integrations.ai_quick")
@@ -248,6 +249,13 @@ return {
                 desc = "CodeCompanion: New Chat",
             },
             {
+                "<leader>aA",
+                function()
+                    ai_adapters.pick()
+                end,
+                desc = "AI: New Chat with Agent / Provider",
+            },
+            {
                 "<leader>aM",
                 change_model_or_provider,
                 mode = "n",
@@ -334,7 +342,7 @@ return {
             },
             {
                 "<leader>a1",
-                cli({ agent = "claude_code" }),
+                cli({ agent = vim.fn.has("win32") == 0 and "claude_personal" or "claude_code" }),
                 desc = "AI CLI: Start Claude Code",
             },
             {
@@ -342,7 +350,12 @@ return {
                 cli({ agent = "codex" }),
                 desc = "AI CLI: Start Codex",
             },
-            -- One-shot answers straight from the CLI, no chat session
+            {
+                "<leader>a,",
+                function() require("integrations.ai_quick_config").pick() end,
+                desc = "AI: Quick Provider / Model",
+            },
+            -- One-shot answers using the saved provider/profile/model
             {
                 "<leader>a/",
                 function()
@@ -361,9 +374,24 @@ return {
             {
                 "<leader>aw",
                 function()
-                    require("codecompanion").prompt("plan_implement_review")
+                    require("codecompanion").prompt("feature")
                 end,
-                desc = "AI: Plan → Implement → Review",
+                desc = "AI: Feature Workflow",
+            },
+            {
+                "<leader>aW",
+                selection_actions.pick_workflow,
+                desc = "AI: Pick Workflow (feature/bug/refactor/review/docs)",
+            },
+            {
+                "<leader>aX",
+                cli("#{tests} Fix these failing tests. Find the root cause first.", { focus = false, submit = true }),
+                desc = "AI CLI: Fix Failing Tests",
+            },
+            {
+                "<leader>aO",
+                cli("#{task} This is the latest task output. Fix the problems it shows.", { focus = false, submit = true }),
+                desc = "AI CLI: Fix Task Output",
             },
         },
         dependencies = {
@@ -385,6 +413,11 @@ return {
         },
         config = function(_, opts)
             vim.fn.mkdir(codex_sqlite_home, "p")
+            -- Hide HTTP presets that cannot work here (no key), so the adapter
+            -- list only shows Copilot and providers with a key.
+            opts.adapters.http.opts = vim.tbl_extend("force", opts.adapters.http.opts or {}, {
+                hidden = ai_adapters.hidden_http(),
+            })
             require("codecompanion").setup(opts)
             vim.api.nvim_create_autocmd("User", {
                 pattern = "CodeCompanionChatModel",
@@ -417,12 +450,25 @@ return {
                             EXA_API_KEY = vim.env.EXA_API_KEY,
                         },
                     },
+                    -- Library documentation (Upstash, read-only). Start it per chat
+                    -- with /mcp; an optional CONTEXT7_API_KEY raises rate limits.
+                    context7 = {
+                        cmd = vim.fn.has("win32") == 1
+                                and { "cmd.exe", "/d", "/s", "/c", "npx", "-y", "@upstash/context7-mcp@4" }
+                            or { "npx", "-y", "@upstash/context7-mcp@4" },
+                        env = {
+                            CONTEXT7_API_KEY = vim.env.CONTEXT7_API_KEY,
+                        },
+                    },
                 },
                 opts = {
                     default_servers = (vim.env.EXA_API_KEY or "") ~= "" and { "exa" } or {},
                 },
             },
             adapters = {
+                http = vim.tbl_extend("force", ai_adapters.http_adapters(), {
+                    opts = { show_model_choices = true },
+                }),
                 acp = {
                     -- Keep the legacy name usable after Gemini CLI personal sign-in retired.
                     gemini_cli = antigravity_adapter,
@@ -524,8 +570,32 @@ return {
                     adapter = http_adapter(),
                 },
                 cli = {
-                    agent = "claude_code",
+                    -- The default ~/.claude profile is not signed in on this machine;
+                    -- the personal profile is. Switch back once `claude` is logged in.
+                    agent = vim.fn.has("win32") == 0 and "claude_personal" or "claude_code",
                     agents = {
+                        claude_personal = vim.fn.has("win32") == 0 and {
+                            -- Same isolation as the ACP adapter. Hooks only match
+                            -- cmd = "claude", so this agent has no turn notifications.
+                            cmd = "env",
+                            args = {
+                                "-u", "ANTHROPIC_BASE_URL",
+                                "-u", "ANTHROPIC_AUTH_TOKEN",
+                                "-u", "ANTHROPIC_API_KEY",
+                                "-u", "ANTHROPIC_MODEL",
+                                "-u", "CLAUDE_CODE_OAUTH_TOKEN",
+                                "CLAUDE_CONFIG_DIR=" .. vim.fn.expand("~/.claude-personal"),
+                                "claude",
+                            },
+                            resume_args = { "--continue" },
+                            description = "Claude Code CLI (personal profile)",
+                        } or nil,
+                        pi = {
+                            cmd = "pi",
+                            args = {},
+                            resume_args = { "--continue" },
+                            description = "Pi coding agent CLI",
+                        },
                         -- `cmd` must stay "claude" so :CodeCompanionCLI Install hooks match.
                         claude_code = {
                             cmd = "claude",
@@ -633,6 +703,19 @@ return {
                     },
                 },
                 shared = {
+                    -- Real test/task output for chats and CLI agents.
+                    editor_context = {
+                        tests = {
+                            path = "integrations.ai_context.tests",
+                            description = "Failing tests from the latest neotest runs",
+                            opts = { contains_code = true, interactions = { "chat", "cli" } },
+                        },
+                        task = {
+                            path = "integrations.ai_context.task",
+                            description = "Output of the latest overseer task",
+                            opts = { contains_code = true, interactions = { "chat", "cli" } },
+                        },
+                    },
                     keymaps = {
                         -- Keep Vim's `gv` reselect behavior while an approval prompt is active.
                         view_diff = {
@@ -650,6 +733,13 @@ return {
                     },
                 },
                 chat = {
+                    -- Mode, provider/model, context, tools and tokens at a glance.
+                    title = {
+                        position = "winbar",
+                        text = {
+                            winbar = ai_adapters.winbar,
+                        },
+                    },
                     start_in_insert_mode = true,
                     -- ACP agents can emit a separate reasoning stream. It adds many
                     -- buffer updates without making code generation faster.

@@ -112,6 +112,10 @@ assert(created == 2)
 print("PASS Stop cancels a queued ACP prompt; a new prompt still submits")
 
 local quick = require("integrations.ai_quick")
+local quick_settings = require("integrations.ai_quick_config")
+local get_settings = quick_settings.get
+quick_settings.get = function() return { kind = "CLI", name = "codex" } end
+
 local stream = { streamed = false }
 assert(quick.parse_claude_line('{"type":"system","subtype":"api_retry","attempt":2,"max_retries":10,"error_status":429}', stream) == nil)
 assert(stream.status == "retrying (429) 2/10", "retry status is not surfaced")
@@ -184,3 +188,70 @@ assert(status._state.label == "codex", "default model retains the old model labe
 status_event("ChatCreated", { bufnr = 1 })
 assert(status._state.label == "codex", "chat creation clears the model label")
 print("PASS model-only events update the correct chat's status label")
+
+-- HTTP providers, picker catalog and winbar
+local ai_adapters = require("integrations.ai_adapters")
+local saved_env = vim.env.OPENROUTER_API_KEY
+vim.env.OPENROUTER_API_KEY = "test-fixture"
+assert(ai_adapters.has_key("openrouter"))
+assert(ai_adapters.api_key("openrouter") == "OPENROUTER_API_KEY", "env key must win over Keychain")
+vim.env.OPENROUTER_API_KEY = saved_env
+local kinds = {}
+for _, item in ipairs(ai_adapters.catalog()) do
+    kinds[item.kind] = true
+    assert(item.available or item.note, "unavailable backend without a reason: " .. item.name)
+end
+assert(kinds.ACP and kinds.HTTP and kinds.CLI, "picker must list ACP, HTTP and CLI backends")
+local bar = ai_adapters.winbar({
+    title = "50% done",
+    adapter = { name = "Codex", model = "gpt", type = "acp" },
+    context_items = 2,
+    tools = 0,
+    tokens = 0,
+})
+assert(bar:find("[ACP]", 1, true) and bar:find("Codex · gpt", 1, true) and bar:find("50%% done", 1, true))
+assert(configured[1].opts.display.chat.title.position == "winbar")
+assert(configured[1].opts.adapters.http.copilot and configured[1].opts.adapters.http.openrouter)
+assert(configured[1].opts.interactions.cli.agents.pi.cmd == "pi")
+assert(configured[1].opts.mcp.servers.context7, "Context7 MCP server missing")
+print("PASS HTTP providers, backend picker catalog and chat winbar")
+
+-- #{tests} and #{task} editor context
+local ai_context = require("integrations.ai_context")
+local output_file = vim.fn.tempname()
+vim.fn.writefile({ "\27[31mAssertionError: 1 != 2\27[0m" }, output_file)
+package.loaded["neotest"] = { state = { adapter_ids = function() return { "python" } end } }
+ai_context.neotest_consumer({
+    get_results = function()
+        return {
+            ["/p/test_a.py"] = { status = "failed" },
+            ["/p/test_a.py::TestX"] = { status = "failed" },
+            ["/p/test_a.py::TestX::test_one"] = { status = "failed", output = output_file, errors = { { message = "boom", line = 4 } } },
+            ["/p/test_a.py::TestX::test_two"] = { status = "passed" },
+        }
+    end,
+})
+local text = ai_context.failed_tests()
+assert(text:find("1 failing test", 1, true), text)
+assert(text:find("test_one", 1, true) and not text:find("### /p/test_a.py::TestX\n", 1, true), "namespace reported as a leaf")
+assert(text:find("line 5: boom", 1, true) and text:find("AssertionError: 1 != 2", 1, true) and not text:find("\27", 1, true))
+local Module = require("integrations.ai_context.tests")
+local rendered = Module.new({}):cli_render()
+assert(rendered.inline == "the failing tests" and rendered.block:find("test_one", 1, true))
+package.loaded["neotest"] = nil
+print("PASS #{tests} reports leaf failures with errors and clean output")
+
+local prompts = actions.prompt_library()
+for _, alias in ipairs({ "feature", "bug", "refactor", "review", "docs" }) do
+    local found
+    for _, prompt in pairs(prompts) do
+        if prompt.opts and prompt.opts.alias == alias then
+            found = prompt
+        end
+    end
+    assert(found, "missing workflow " .. alias)
+    assert(found.skills and found.prompts[1].content:find("SKILL.md", 1, true), alias .. " does not load its skill")
+end
+print("PASS five workflows load their shared skills")
+
+quick_settings.get = get_settings

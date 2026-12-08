@@ -26,6 +26,7 @@ fzf, bat, eza and delta — shares the Catppuccin Mocha palette.
 | 🪟 `tmux/`      | `.tmux.conf` — prefix `C-a`, TPM plugins; `~/.config/tmux/` status scripts | `~`                   |
 | 🐚 `zsh/`       | `.zshrc` — Oh My Zsh, Powerlevel10k, fzf, aliases | `~`                  |
 | 📝 `nvim/`      | Neovim config ([its own README](nvim/README.md)) | `~/.config/nvim`      |
+| 🤖 `agents/`    | Shared Agent Skills for Codex, Claude Code, Pi, CodeCompanion; run `agents/install.sh` | `~/.agents/skills`, `~/.claude*/skills` (symlinks) |
 | 🌿 `gitconfig/` | `.gitconfig` — delta, nvimdiff, gh login, LFS    | `~`                   |
 | 🦇 `bat/`       | Catppuccin Mocha theme (used by bat **and** delta) | `~/.config/bat`     |
 | 📂 `eza/`       | eza colour theme                                 | `~/.config/eza`       |

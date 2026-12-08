@@ -88,7 +88,9 @@ local function lua(job, code)
     local result_file = fixture .. "/result-" .. result_id .. ".json"
     local wrapped = string.format(
         [[local ok, result = pcall(function() %s end)
-      vim.fn.writefile({vim.json.encode({ok = ok, result = result})}, %q)]],
+      local path = %q
+      vim.fn.writefile({vim.json.encode({ok = ok, result = result})}, path .. ".tmp")
+      assert(vim.uv.fs_rename(path .. ".tmp", path))]],
         code,
         result_file
     )
