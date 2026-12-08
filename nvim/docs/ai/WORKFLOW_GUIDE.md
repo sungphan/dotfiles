@@ -76,8 +76,10 @@ Other skills (`codebase-exploration`, `test-driven-development`,
 1. Run tests with Neotest (`Space nt`, `Space nf` or `Space nT`) or a task with
    Overseer (`Space or`).
 2. `Space aX` sends failing tests to the CLI agent; `Space aO` sends the latest
-   task output. Both use the current file's project. In a chat, type
-   `#{tests}` or `#{task}` to use the chat's source project.
+   task output. Both verify that the receiving CLI is in the current file's
+   project. In a chat, type `#{tests}` or `#{task}` to use the chat's source
+   project. Generic CLI prompts skip these attachments when CodeCompanion
+   cannot identify the receiving terminal.
 3. Review the agent's edits with `Space av` (Diffview), accept or revert hunks.
 
 ## Keymaps

@@ -52,7 +52,12 @@ local ok, err = xpcall(function()
         "Neotest missed the failing Go test"
     )
     io.stdout:write("PASS Neotest reports the failing Go test after an edit\n")
-    local context = require("integrations.ai_context.tests").new({}):cli_render()
+    local terminal = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_name(terminal, "term://" .. fixture .. "//123:agent")
+    local module =
+        require("integrations.ai_context.tests").new({ buffer_context = { bufnr = vim.api.nvim_get_current_buf() } })
+    local context = module:cli_render({ bufnr = terminal })
+    vim.api.nvim_buf_delete(terminal, { force = true })
     assert(context and context.block:find("sample_test.go::TestPass", 1, true), "CLI context missed the failed Go test")
     io.stdout:write("PASS CLI context includes the failed Go test\n")
     io.stdout:flush()

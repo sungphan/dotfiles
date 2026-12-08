@@ -240,7 +240,10 @@ assert(text:find("line 5: boom", 1, true) and text:find("AssertionError: 1 != 2"
 local Module = require("integrations.ai_context.tests")
 local test_buf = vim.api.nvim_create_buf(false, false)
 vim.api.nvim_buf_set_name(test_buf, test_path)
-local rendered = Module.new({ buffer_context = { bufnr = test_buf } }):cli_render()
+local terminal = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_name(terminal, "term://" .. test_root .. "//123:agent")
+local rendered = Module.new({ buffer_context = { bufnr = test_buf } }):cli_render({ bufnr = terminal })
+vim.api.nvim_buf_delete(terminal, { force = true })
 assert(rendered.inline == "the failing tests" and rendered.block:find("test_one", 1, true))
 vim.api.nvim_buf_delete(test_buf, { force = true })
 package.loaded["neotest"] = nil

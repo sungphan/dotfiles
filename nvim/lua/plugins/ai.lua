@@ -47,7 +47,7 @@ local function cli_with_output(kind, prompt)
         if not session then
             return
         end
-        local output = module:cli_render()
+        local output = module:cli_render(session)
         if output then
             session:send(prompt .. "\n\n" .. output.block, { submit = true })
         end

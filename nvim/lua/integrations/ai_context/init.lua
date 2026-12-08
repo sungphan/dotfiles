@@ -1,9 +1,6 @@
 -- Editor context that feeds real test and task output to AI chats and CLI
 -- agents: #{tests} (failed neotest results) and #{task} (latest overseer task).
---
--- Both work in the chat buffer and in CLI prompts, which is why they are
--- modules (chat_render + cli_render) rather than plain callbacks: CodeCompanion
--- only sends callback-style context to chats.
+-- CLI attachments require an explicit recipient terminal.
 local M = {}
 local project = require("helper.project")
 
@@ -224,19 +221,17 @@ function M.module(producer, label, tag)
         )
     end
 
-    function Module:cli_render()
-        local cli = package.loaded["codecompanion.interactions.cli"]
+    function Module:cli_render(session)
+        -- CodeCompanion's generic CLI context expansion does not pass the recipient.
+        if not session or not session.bufnr or not vim.api.nvim_buf_is_valid(session.bufnr) then
+            vim.notify("Use Space aX or Space aO to send output to a verified CLI agent.", vim.log.levels.WARN)
+            return nil
+        end
         local root = absolute_path(self.root)
-        if cli and root then
-            local session = cli.last_cli()
-            local cwd = vim.fn.getcwd()
-            if session then
-                cwd = vim.api.nvim_buf_get_name(session.bufnr):match("^term://(.-)//%d+:")
-            end
-            if not in_project(root, cwd) then
-                vim.notify("Open a CLI agent in this project before sending its output.", vim.log.levels.WARN)
-                return nil
-            end
+        local cwd = vim.api.nvim_buf_get_name(session.bufnr):match("^term://(.-)//%d+:")
+        if not root or not in_project(root, cwd) then
+            vim.notify("Open a CLI agent in this project before sending its output.", vim.log.levels.WARN)
+            return nil
         end
         local text, reason = producer(root)
         if not text then

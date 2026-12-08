@@ -120,9 +120,16 @@ package.loaded["codecompanion.interactions.cli"] = {
     end,
 }
 vim.api.nvim_buf_set_name(terminal, "term://" .. personal .. "//123:agent")
-assert(module:cli_render() == nil, "test output was shared with another project's CLI")
+assert(module:cli_render(session) == nil, "test output was shared with another project's CLI")
 vim.api.nvim_buf_set_name(terminal, "term://" .. work .. "//123:agent")
-local scoped = assert(module:cli_render())
+assert(module:cli_render() == nil, "test output was shared without a verified CLI recipient")
+local other_terminal = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_name(other_terminal, "term://" .. personal .. "//456:agent")
+assert(
+    module:cli_render({ bufnr = other_terminal }) == nil,
+    "test output followed the last CLI instead of the recipient"
+)
+local scoped = assert(module:cli_render(session))
 assert(scoped.block:find("WORK_FAILURE", 1, true) and not scoped.block:find("PERSONAL_FAILURE", 1, true))
 
 package.loaded["codecompanion.config"] = {
