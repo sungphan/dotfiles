@@ -569,22 +569,9 @@ Exa when `EXA_API_KEY` is set). Codex remains the default chat adapter.
 | `:LspInfo`, `:LspRestart [name]` | LSP status / restart |
 | `:ThemeReset`, `:ThemeTransparentToggle` | Theme defaults |
 
-Safe update: commit first, run `:Lazy sync`, restart, run `:ConfigHealth` and
-the tests below, then commit the new `lazy-lock.json` (or `:Lazy restore` to
-roll back).
-
-Headless tests (run from the config folder):
-
-```bash
-(
-  for test in tests/*.lua; do
-    nvim --headless -u NONE -i NONE -l "$test" || exit 1
-  done
-) && python3 tests/installer.py
-```
-
-`tests/ide.lua` and `tests/format.lua` start real servers and formatters, so
-they need the full toolchain installed.
+Safe update: commit first, run `:Lazy sync`, restart and run `:ConfigHealth` before
+committing the new `lazy-lock.json`. Run the regression suite from the
+[`dev` branch](https://github.com/sungphan/dotfiles/tree/dev).
 
 Startup profiling: `nvim --startuptime /tmp/startup.log +qa`, then `:Lazy
 profile` or `Space uP` for runtime profiling.

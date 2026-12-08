@@ -533,22 +533,9 @@ Cả hai dùng đăng nhập Google và nhận các MCP server đã bật (gồm
 | `:LspInfo`, `:LspRestart [tên]` | Trạng thái / khởi động lại LSP |
 | `:ThemeReset`, `:ThemeTransparentToggle` | Theme mặc định / nền trong suốt |
 
-Cập nhật an toàn: commit trước, chạy `:Lazy sync`, mở lại Neovim, chạy
-`:ConfigHealth` và các test bên dưới, rồi commit `lazy-lock.json` mới (hoặc
-`:Lazy restore` để quay lại).
-
-Test headless (chạy trong thư mục config):
-
-```bash
-(
-  for test in tests/*.lua; do
-    nvim --headless -u NONE -i NONE -l "$test" || exit 1
-  done
-) && python3 tests/installer.py
-```
-
-`tests/ide.lua` và `tests/format.lua` chạy server và formatter thật nên cần
-cài đủ công cụ.
+Cập nhật an toàn: commit trước, chạy `:Lazy sync`, mở lại Neovim và chạy
+`:ConfigHealth` trước khi commit `lazy-lock.json` mới. Bộ test nằm trên
+[nhánh `dev`](https://github.com/sungphan/dotfiles/tree/dev).
 
 Đo khởi động: `nvim --startuptime /tmp/startup.log +qa`, rồi `:Lazy profile`
 hoặc `Space uP` để đo lúc đang chạy.

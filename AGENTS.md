@@ -9,8 +9,7 @@ sharing the Catppuccin Mocha palette. Each top-level folder is linked into
 | Path | What it is |
 | --- | --- |
 | `nvim/` | Neovim 0.12 config, lazy.nvim. Entry `nvim/init.lua`, core in `lua/config/`, plugin specs in `lua/plugins/`, plugin setup in `lua/integrations/`, helpers in `lua/helper/` |
-| `nvim/tests/` | Headless regression tests (one Lua file each) |
-| `nvim/docs/ai/` | AI workflow docs: audit, research, MCP setup, workflow guide, validation report |
+| `nvim/docs/ai/` | AI workflow guide and MCP setup |
 | `agents/skills/` | Shared Agent Skills (`SKILL.md` folders). `agents/install.sh` links them into `~/.agents/skills` and the Claude Code skill folders |
 | `tmux/`, `zsh/`, `wezterm/`, `ghostty/` | Terminal stack |
 | `gitconfig/`, `bat/`, `eza/`, `fastfetch/` | CLI tool configs |
@@ -28,15 +27,8 @@ sharing the Catppuccin Mocha palette. Each top-level folder is linked into
 
 ## Testing
 
-Run from `nvim/`:
-
-```bash
-for test in tests/*.lua; do nvim --headless -u NONE -i NONE -l "$test" || exit 1; done
-```
-
-`tests/ide.lua` and `tests/format.lua` start real language servers and
-formatters, so they need the full toolchain. After changing AI code, run at
-least `tests/ai.lua`, `tests/startup.lua` and `tests/config_validation.lua`.
+The regression suite, CI and internal audit notes are maintained on the
+`dev` branch. Use that branch for the full test suite.
 
 ## Rules for agents
 
