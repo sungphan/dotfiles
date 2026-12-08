@@ -455,7 +455,7 @@ Use `:TermGitPush` to push or `:TermGitPushF` to push with
 | `Space aD` / `Space aT` | Normal | CLI agent: fix diagnostics / fix last terminal output |
 | `Space a1` / `Space a2` | Normal | Start Claude Personal on macOS/Linux (default Claude on Windows) / Codex CLI |
 | `Space aA` | Normal | New chat with any agent or provider (ACP / HTTP / CLI) |
-| `Space aW` | Normal | Pick a workflow: feature, bug, refactor, review, docs |
+| `Space aW` | Normal | Pick a workflow: spec, feature, bug, refactor, review, docs |
 | `Space aX` / `Space aO` | Normal | CLI agent: fix failing tests / fix latest task output |
 
 Full AI workflow docs — architecture, workflows, keymaps, MCP, validation:

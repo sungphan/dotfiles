@@ -421,7 +421,7 @@ Dùng `:TermGitPush` để push hoặc `:TermGitPushF` để push với
 | `Space aD` / `Space aT` | Normal | CLI agent: sửa lỗi LSP / sửa theo output terminal gần nhất |
 | `Space a1` / `Space a2` | Normal | Mở Claude Personal trên macOS/Linux (Claude mặc định trên Windows) / Codex CLI |
 | `Space aA` | Normal | Chat mới với agent hoặc provider bất kỳ (ACP / HTTP / CLI) |
-| `Space aW` | Normal | Chọn workflow: feature, bug, refactor, review, docs |
+| `Space aW` | Normal | Chọn workflow: spec, feature, bug, refactor, review, docs |
 | `Space aX` / `Space aO` | Normal | CLI agent: sửa test đang fail / sửa theo output task gần nhất |
 
 Tài liệu đầy đủ về workflow AI (kiến trúc, workflow, phím, MCP, kiểm tra):

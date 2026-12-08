@@ -13,6 +13,7 @@ sharing the Catppuccin Mocha palette. Each top-level folder is linked into
 | `agents/skills/` | Shared Agent Skills (`SKILL.md` folders). `agents/install.sh` links them into `~/.agents/skills` and the Claude Code skill folders |
 | `tmux/`, `zsh/`, `wezterm/`, `ghostty/` | Terminal stack |
 | `gitconfig/`, `bat/`, `eza/`, `fastfetch/` | CLI tool configs |
+| `bootstrap.sh`, `Brewfile` | Machine setup, config links and shared skills |
 
 ## Neovim conventions
 

@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# Set up these dotfiles on a new or existing machine. Safe to run again.
+#
+#   ./bootstrap.sh              link configs, shared skills and Git hooks
+#   ./bootstrap.sh --packages   also install tools from the Brewfile
+#   ./bootstrap.sh --shell      also clone Oh My Zsh and its plugins
+#   ./bootstrap.sh --dry-run    print what would change and change nothing
+#
+# A file that is in the way is moved to ~/.dotfiles-backup/<timestamp>/ first,
+# never overwritten. Works with the bash 3.2 that ships with macOS.
+set -euo pipefail
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+dry_run=0
+packages=0
+shell=0
+for arg in "$@"; do
+    case "$arg" in
+    --dry-run) dry_run=1 ;;
+    --packages) packages=1 ;;
+    --shell) shell=1 ;;
+    -h | --help)
+        sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+        exit 0
+        ;;
+    *)
+        echo "unknown option: $arg (see --help)" >&2
+        exit 2
+        ;;
+    esac
+done
+
+if [ -L "$HOME/.config" ]; then
+    echo 'Bootstrap requires a real ~/.config directory. Review the symlink and move it aside before retrying.' >&2
+    exit 1
+fi
+
+tilde="~"
+backup="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
+notes=()
+
+say() { printf '==> %s\n' "$*"; }
+run() {
+    if [ "$dry_run" = 1 ]; then
+        printf '    would run: %s\n' "$*"
+    else
+        "$@"
+    fi
+}
+
+# package:target, relative to $HOME
+links=(
+    "zsh:."
+    "tmux:."
+    "gitconfig:."
+    "nvim:.config/nvim"
+    "wezterm:.config/wezterm"
+    "ghostty:.config/ghostty"
+    "bat:.config/bat"
+    "eza:.config/eza"
+    "fastfetch:.config/fastfetch"
+)
+stow_ignore=(--ignore='\.DS_Store' --ignore='\.log$')
+
+install_packages() {
+    if ! command -v brew >/dev/null 2>&1; then
+        notes+=("Install Homebrew (https://brew.sh), then run ./bootstrap.sh --packages again.")
+        return
+    fi
+    say "Installing tools from the Brewfile"
+    run brew bundle --file "$repo/Brewfile"
+}
+
+install_shell() {
+    local custom="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}"
+    clone() {
+        if [ -d "$2" ]; then
+            printf '    ok   %s\n' "${2/#$HOME/$tilde}"
+        else
+            run git clone --depth=1 "$1" "$2"
+        fi
+    }
+    say "Oh My Zsh and plugins"
+    # Cloned directly: the upstream installer would replace ~/.zshrc.
+    clone https://github.com/ohmyzsh/ohmyzsh.git "$HOME/.oh-my-zsh"
+    clone https://github.com/romkatv/powerlevel10k.git "$custom/themes/powerlevel10k"
+    clone https://github.com/zsh-users/zsh-autosuggestions.git "$custom/plugins/zsh-autosuggestions"
+    clone https://github.com/zsh-users/zsh-syntax-highlighting.git "$custom/plugins/zsh-syntax-highlighting"
+    if [ "$(basename "${SHELL:-}")" != zsh ]; then
+        notes+=("Make zsh your login shell: chsh -s \"\$(command -v zsh)\"")
+    fi
+}
+
+# Print the paths stow refuses to replace, one per line, relative to the target.
+# Covers the messages of Stow 2.3 (Ubuntu, Debian) and 2.4 (Homebrew).
+stow_conflicts() {
+    stow -n -v -d "$repo" -t "$2" "${stow_ignore[@]}" "$1" 2>&1 |
+        sed -n -e 's/.* over existing target \(.*\) since .*/\1/p' \
+            -e 's/.*existing target is neither a link nor a directory: \(.*\)$/\1/p' \
+            -e 's/.*existing target is not owned by stow: \(.*\)$/\1/p' || true
+}
+
+backup_path() {
+    local from="$1" to="$2"
+    printf '    backup %s -> %s\n' "${from/#$HOME/$tilde}" "${to/#$HOME/$tilde}"
+    if [ "$dry_run" = 0 ]; then
+        mkdir -p "$(dirname "$to")"
+        mv "$from" "$to"
+    fi
+}
+
+link_package() {
+    local package="$1" target="$HOME" sub=""
+    if [ "$2" != . ]; then
+        target="$HOME/$2"
+        sub="$2/"
+    fi
+    if [ ! -d "$repo/$package" ]; then
+        return
+    fi
+    if [ -L "$target" ]; then
+        if [ "$target" -ef "$repo/$package" ]; then
+            printf '    ok   %s (directory link)\n' "${target/#$HOME/$tilde}"
+            return
+        fi
+        backup_path "$target" "$backup/$2"
+        if [ "$dry_run" = 1 ]; then
+            printf '    would create %s and link %s\n' "${target/#$HOME/$tilde}" "$package"
+            return
+        fi
+    fi
+    if [ "$dry_run" = 0 ]; then
+        mkdir -p "$target"
+    elif [ ! -d "$target" ]; then
+        printf '    would create %s and link %s\n' "${target/#$HOME/$tilde}" "$package"
+        return
+    fi
+
+    local conflict
+    while IFS= read -r conflict; do
+        [ -n "$conflict" ] || continue
+        backup_path "$target/$conflict" "$backup/$sub$conflict"
+    done < <(stow_conflicts "$package" "$target")
+
+    if [ "$dry_run" = 1 ]; then
+        printf '    would link %s -> %s\n' "$package" "${target/#$HOME/$tilde}"
+    else
+        stow -R -d "$repo" -t "$target" "${stow_ignore[@]}" "$package"
+        printf '    ok   %s -> %s\n' "$package" "${target/#$HOME/$tilde}"
+    fi
+}
+
+enable_git_hooks() {
+    local current hooks_dir hook
+    current="$(git -C "$repo" config --get core.hooksPath || true)"
+    if [ "$current" = .githooks ]; then
+        printf '    ok   core.hooksPath = .githooks\n'
+    elif [ -z "$current" ]; then
+        hooks_dir="$(git -C "$repo" rev-parse --path-format=absolute --git-path hooks)"
+        for hook in "$hooks_dir"/*; do
+            case "$hook" in *.sample) continue ;; esac
+            if [ -f "$hook" ] && [ -x "$hook" ]; then
+                notes+=("Existing hooks in '$hooks_dir'; integrate them with .githooks before switching.")
+                return
+            fi
+        done
+        run git -C "$repo" config --local core.hooksPath .githooks
+    else
+        notes+=("core.hooksPath is already '$current'; merge it with .githooks by hand.")
+    fi
+}
+
+[ "$packages" = 1 ] && install_packages
+[ "$shell" = 1 ] && install_shell
+
+for tool in git stow; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "$tool is required. Install it first, or run ./bootstrap.sh --packages." >&2
+        exit 1
+    fi
+done
+
+say "Linking configs"
+# A real ~/.config first: otherwise stowing tmux (which has .config/tmux) folds
+# ~/.config into a link to tmux/.config, and later packages land in the repo.
+run mkdir -p "$HOME/.config"
+for entry in "${links[@]}"; do
+    link_package "${entry%%:*}" "${entry#*:}"
+done
+
+say "Linking shared agent skills"
+if [ "$dry_run" = 1 ]; then
+    printf '    would run: %s\n' "$repo/agents/install.sh"
+else
+    bash "$repo/agents/install.sh" | sed 's/^/    /'
+fi
+
+say "Enabling Git hooks for this checkout"
+enable_git_hooks
+
+if command -v bat >/dev/null 2>&1; then
+    say "Registering the bat theme"
+    run bat cache --build >/dev/null
+fi
+
+if [ -d "$backup" ]; then
+    notes+=("Replaced files were moved to ${backup/#$HOME/$tilde}.")
+fi
+command -v gh >/dev/null 2>&1 && ! gh auth status >/dev/null 2>&1 &&
+    notes+=("Log in for Git over HTTPS: gh auth login")
+[ -d "$HOME/.oh-my-zsh" ] || notes+=("Oh My Zsh is missing: ./bootstrap.sh --shell")
+notes+=("Open nvim once to install plugins, then run :ConfigHealth.")
+
+say "Done"
+for note in "${notes[@]}"; do
+    printf '  - %s\n' "$note"
+done

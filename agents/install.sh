@@ -12,6 +12,13 @@ targets=("$HOME/.agents/skills" "$HOME/.claude/skills")
 
 for target in "${targets[@]}"; do
     mkdir -p "$target"
+    # Drop links into this repository whose skill was renamed or removed.
+    for link in "$target"/*; do
+        if [[ -L "$link" && ! -e "$link" && "$(readlink "$link")" == "$src"/* ]]; then
+            rm "$link"
+            echo "removed stale $link"
+        fi
+    done
     for skill in "$src"/*/; do
         name="$(basename "$skill")"
         link="$target/$name"

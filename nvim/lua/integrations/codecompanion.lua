@@ -424,6 +424,7 @@ end
 
 function M.workflows()
     return {
+        { alias = "spec", label = "Spec: clarify → write → sign-off" },
         { alias = "feature", label = "Feature: plan → implement → verify" },
         { alias = "bug", label = "Bug: reproduce → root cause → fix" },
         { alias = "refactor", label = "Refactor: safe, incremental" },
@@ -630,6 +631,13 @@ function M.prompt_library()
                 },
             },
         },
+        ["Spec: clarify → write → sign-off"] = workflow_prompt({
+            alias = "spec",
+            index = 74,
+            skill = "spec",
+            description = "Agree a written spec with acceptance criteria before building",
+            content = "Feature idea: ",
+        }),
         ["Feature: plan → implement → verify"] = workflow_prompt({
             alias = "feature",
             index = 75,

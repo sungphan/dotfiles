@@ -1,11 +1,12 @@
 # 🛠️ dotfiles
 
-![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white) ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black) ![WezTerm](https://img.shields.io/badge/WezTerm-4E49EE?logo=wezterm&logoColor=white) ![tmux](https://img.shields.io/badge/tmux-1BB91F?logo=tmux&logoColor=white) ![zsh](https://img.shields.io/badge/zsh-F15A24?logo=zsh&logoColor=white) ![Neovim](https://img.shields.io/badge/Neovim-57A143?logo=neovim&logoColor=white) ![Catppuccin](https://img.shields.io/badge/theme-Catppuccin%20Mocha-cba6f7)
+![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white) ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black) ![WezTerm](https://img.shields.io/badge/WezTerm-4E49EE?logo=wezterm&logoColor=white) ![tmux](https://img.shields.io/badge/tmux-1BB91F?logo=tmux&logoColor=white) ![zsh](https://img.shields.io/badge/zsh-F15A24?logo=zsh&logoColor=white) ![Neovim](https://img.shields.io/badge/Neovim-57A143?logo=neovim&logoColor=white) ![Catppuccin](https://img.shields.io/badge/theme-Catppuccin%20Mocha-cba6f7) [![CI](https://github.com/sungphan/dotfiles/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/sungphan/dotfiles/actions/workflows/ci.yml)
 
 My terminal setup: **WezTerm → tmux → zsh → Neovim**, with fzf, bat, eza,
 delta and yazi wired together. Everything — WezTerm, Ghostty, tmux, Neovim,
 fzf, bat, eza and delta — shares the Catppuccin Mocha palette.
 
+- [⚡ Quick start](#-quick-start)
 - [📦 What is in here](#-what-is-in-here)
 - [📋 Requirements](#-requirements)
 - [🍎 Install on macOS](#-install-on-macos)
@@ -13,9 +14,31 @@ fzf, bat, eza and delta — shares the Catppuccin Mocha palette.
 - [🐚 Shell, Oh My Zsh and plugins](#-shell-oh-my-zsh-and-plugins)
 - [🔗 Link the configs](#-link-the-configs)
 - [✅ After linking](#-after-linking)
+  - [Enable Git hooks after cloning](#enable-git-hooks-after-cloning)
 - [🔍 Check what is installed](#-check-what-is-installed)
 - [🚀 Usage](#-usage)
 - [🔄 Keep updated](#-keep-updated)
+
+## ⚡ Quick start
+
+On macOS, or on Linux with Homebrew:
+
+```bash
+git clone https://github.com/sungphan/dotfiles.git ~/dotfiles
+cd ~/dotfiles
+./bootstrap.sh --dry-run             # see what would change
+./bootstrap.sh --packages --shell    # Brewfile tools, Oh My Zsh, links, skills, Git hooks
+```
+
+`bootstrap.sh` can be run again at any time. A file that is in the way is
+moved to `~/.dotfiles-backup/<timestamp>/` before it is linked, never
+overwritten. Without flags it only links the configs, the shared agent skills
+and the Git hooks. `HOMEBREW_DOTFILES_MINIMAL=1` limits `--packages` to the
+required tools. Then follow [After linking](#-after-linking). The sections
+below are the same steps by hand, for MacPorts or distro packages.
+
+The [`dev` branch](https://github.com/sungphan/dotfiles/tree/dev) contains
+the regression suite and CI. Run `tests/run.sh` from a `dev` checkout.
 
 ## 📦 What is in here
 
@@ -194,7 +217,7 @@ backup_dir=$(mktemp -d "$HOME/.dotfiles-backup.XXXXXX") && (
 ```
 
 ```bash
-git clone https://github.com/sung2708/dotfiles.git ~/dotfiles
+git clone https://github.com/sungphan/dotfiles.git ~/dotfiles
 cd ~/dotfiles
 
 mkdir -p ~/.config/{wezterm,ghostty,nvim,bat,eza,fastfetch}
@@ -246,6 +269,38 @@ exec zsh               # reload; Powerlevel10k runs its wizard the first time
   `export EZA_CONFIG_DIR="$HOME/.config/eza"` to your shell.
 - **git**: Set your identity before committing. Use repository-local settings
   or [conditional includes for your SSH aliases](nvim/docs/ai/WORKFLOW_GUIDE.md#task-review-and-commit).
+
+### Enable Git hooks after cloning
+
+Run these commands from the root of the dotfiles checkout on each new machine
+or after a fresh clone. The hook scripts are tracked in `.githooks/`, and
+Git stores the setting that enables them in each checkout's local config.
+
+Check for an existing hooks path first:
+
+```sh
+git config --show-origin --get core.hooksPath
+git rev-parse --git-path hooks
+```
+
+If there are custom hooks at that path, integrate them before switching.
+Then enable the dotfiles hooks and verify the identity for this checkout:
+
+```sh
+git config --local core.hooksPath .githooks
+git config --show-origin --get core.hooksPath
+git var GIT_AUTHOR_IDENT
+git var GIT_COMMITTER_IDENT
+```
+
+Use the personal identity for this dotfiles checkout and the work identity for
+company repositories. An SSH alias chooses credentials for the remote. Git
+author and committer names and emails come from Git configuration.
+The pre-commit hook also scans staged changes with `gitleaks` when it is
+installed (`brew install gitleaks`) and prints findings redacted. Check the
+hooks and skills from a `dev` checkout with `python3 tests/git_hooks.py` and
+`python3 tests/skills.py`.
+See the [Git hooks and identity guide](nvim/docs/ai/WORKFLOW_GUIDE.md#task-review-and-commit).
 
 ### Refresh tmux PATH
 
@@ -337,5 +392,5 @@ cd ~/dotfiles && git pull
 bat cache --build      # only if the bat theme changed
 ```
 
-Changes to already-linked files apply immediately. For a new folder, run its
-`stow` line again.
+Changes to already-linked files apply immediately. For a new folder or file,
+run `./bootstrap.sh` again.

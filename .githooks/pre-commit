@@ -26,3 +26,11 @@ for role in AUTHOR COMMITTER; do
 done
 
 git diff --cached --check
+
+# Scan staged changes for secrets when gitleaks is installed. Findings are redacted.
+if command -v gitleaks >/dev/null 2>&1; then
+    if ! gitleaks git --staged --redact --no-banner --log-level warn; then
+        echo 'gitleaks found a possible secret in the staged changes. Remove it before committing.' >&2
+        exit 1
+    fi
+fi

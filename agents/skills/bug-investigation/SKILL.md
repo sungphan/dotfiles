@@ -16,12 +16,13 @@ description: Find the root cause of a bug and fix it with a regression test. Use
 4. **State the root cause** in one sentence with `path:line`. Distinguish it from the symptom. If several causes are plausible, rank them and test the top one.
 5. **Write a regression test** that fails for the current code for the right reason.
 6. **Fix minimally** at the root cause, not at the symptom site.
-7. **Verify.** The new test passes, related tests pass, and the original reproduction no longer fails.
+7. **Verify after the last relevant edit.** Rerun the original reproduction and the affected tests. Report which commands ran and their results. If a check is blocked, say what remains unverified.
 8. **Look for siblings.** Search for the same pattern elsewhere and report (do not silently fix) other occurrences.
 
 ## Output
 - Root cause (one sentence, `path:line`), the fix, and the regression test name.
 - Commands run with results.
+- Verdict: **verified** (the reproduction and the regression test were rerun after the last edit and pass), **partial** (fixed in some cases, or a check could not run; say which) or **failed** (the symptom remains). Only verified means fixed.
 
 ## Constraints
 - No speculative fixes without evidence. No catch-all error swallowing.

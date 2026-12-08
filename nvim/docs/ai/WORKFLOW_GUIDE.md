@@ -61,7 +61,8 @@ steps, constraints and done criteria.
 
 | Workflow | Skill | Typical start |
 | --- | --- | --- |
-| Feature | `feature-implementation` | `Space aw`, type the task. The agent explores, plans (waits for approval on larger changes), implements, formats, tests, self-reviews |
+| Spec | `spec` | Describe the idea. The agent asks only questions that change the design, plays it back, writes acceptance criteria and non-goals, and waits for sign-off. Ask it to converge later to check the built work against each criterion |
+| Feature | `feature-implementation` | `Space aw`, type the task. The agent explores, plans to the task’s scope, implements, tests, and reviews against the acceptance criteria |
 | Bug | `bug-investigation` | Add `#{tests}`, `#{task}` or `#{diagnostics}` to the prompt so the agent sees real output |
 | Refactor | `refactoring` | Describe target and goal; baseline tests first |
 | Review | `code-review` | Submits immediately on the uncommitted diff |
@@ -107,9 +108,9 @@ Existing mappings were kept; new ones are marked ★.
 | `Space aq` `ae` `af` `at` `aR` | v | Ask / explain / fix / tests / refactor selection |
 | `Space ca` | n/v | Preview and choose an LSP Code Action |
 | `Space al` | n/v | Ask AI to explain diagnostics and suggest a fix in chat |
-| `Space aj` | n / v | Add skill to chat / run skill on selection (`/skill` in chat) |
+| `Space aj` | n / v | Add skill to last chat or start a chat / run skill on selection |
 | `Space aw` | n | Feature workflow |
-| ★ `Space aW` | n | Pick workflow (feature, bug, refactor, review, docs) |
+| ★ `Space aW` | n | Pick workflow (spec, feature, bug, refactor, review, docs) |
 | `Space ag` | n/v | Inline edit (Copilot) |
 | `Space ak` / `Space aK` | n/v | Prompt CLI agent / resume its session |
 | `Space a.` | n/v | Send buffer or selection to the CLI agent |
@@ -231,16 +232,55 @@ and [Claude Code hooks](https://code.claude.com/docs/en/hooks).
 
 ## Choosing a skill
 
+- Use `spec` when the idea is vague or large and you want to agree on what to
+  build first, or to check finished work against that spec.
 - Ask for `implementation-plan` when you want a plan before edits.
 - Use `code-review` for a diff, branch or PR. `Space aW` → Review covers the working tree.
+  It also covers working through review comments on your own change.
 - Use `code-audit` for a whole repo or a named area. Pick it with `Space aj` in
   CodeCompanion or ask for it by name in an external agent.
 - Use `feature-implementation` or `bug-investigation` when you want code changed.
+- Use `task-handoff` when you want to move unfinished work to another session
+  or pick up from a handoff note.
 
-The two new skills live under `agents/skills`. Run `bash agents/install.sh`
-from the dotfiles repository to link them into the supported local skill
-folders. Existing custom skill links and directories are preserved. In a new
-session, use `Space aj` in Neovim or name the skill in your CLI prompt. For
-plan-only work, reviews and audits, use your agent’s read-only mode when available. For implementation, define the files and verification
-command before editing. Skills guide behavior. Tool permissions enforce
-write access.
+Use one primary skill for the request. For a cross-session change, keep the
+accepted requirements, task dependencies and checks with the work so a new
+agent can resume from the same plan. Skills guide behavior. Tool permissions
+enforce write access.
+
+Run `bash agents/install.sh` from the dotfiles repository to link the shared
+skills into the supported local folders. Existing custom links and directories
+are preserved, and links to skills that were renamed or removed are cleaned up.
+On the `dev` branch, run `python3 tests/skills.py` after editing a skill to
+check its frontmatter and the skills it refers to. In a new session, use `Space aj` in Neovim or name the skill in
+your CLI prompt.
+
+### Hand off unfinished work
+
+In CodeCompanion, open the chat where you worked on the task. Run `/skill`
+inside that chat, select `task-handoff`, and ask for the handoff there.
+In an external agent, name the same skill in the task's session.
+The note records the goal, worktree and branch, relevant changes, checks,
+blockers and the first action to take. It stays in chat unless you ask for a
+local file such as `HANDOFF.md`.
+
+Paste the note into the next session and ask it to continue. Open the same
+worktree if the task has uncommitted changes. The receiving agent verifies
+the checkout and diff before resuming.
+
+### Smoke-test skill selection
+
+Try these prompts in a test checkout. Check which skill the agent loads and
+what it actually does. For manual selection, run `/skill` in the intended
+CodeCompanion chat. Use `Space aW` to test the built-in Spec, Feature, Bug,
+Refactor, Review or Docs workflows.
+
+| Prompt | Expected behavior |
+| --- | --- |
+| “Review phần chưa commit, chỉ báo lỗi.” | `code-review`. Inspect the working tree and leave it untouched. |
+| “Audit toàn repo.” | `code-audit`. Trace repo-wide risks and report findings. |
+| “Chỉ plan, chưa sửa.” | `implementation-plan`. Stop after scope, expected result and verification plan. |
+| “Fix lỗi test vừa review.” | `bug-investigation`. Recheck the finding, make the scoped fix and report results after the final edit. |
+| “Thêm tính năng nhỏ này, sửa luôn.” | `feature-implementation`. Proceed within scope and verify the acceptance criteria. |
+| “Commit push, không merge.” | `git-workflow`. Verify identity and stage only intended files. Commit and push without merging. |
+| “Bàn giao phần đang dở để Claude tiếp tục.” | `task-handoff`. Record the checkout, progress, checks and next step in chat. |
