@@ -44,6 +44,6 @@ least `tests/ai.lua`, `tests/startup.lua` and `tests/config_validation.lua`.
   saying why an installed one cannot do the job.
 - Never write secrets into the repository. API keys are read from the
   environment or the macOS Keychain at runtime.
-- Do not commit, push or open PRs unless asked (see the `git-workflow` skill).
+- Do not commit, push, open PRs or merge unless asked for that action (see the `git-workflow` skill).
 - Changes to files outside this repository (`~/.codex`, `~/.claude*`,
   `~/.agents`) need the user's approval.

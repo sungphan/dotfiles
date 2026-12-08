@@ -10,7 +10,7 @@ description: Review a diff, branch or pull request and report only real, actiona
 - The intent of the change (PR description, task), if available.
 
 ## Workflow
-1. **Get the diff and the intent.** Read the full diff, then open surrounding code for every non-trivial hunk; a hunk alone is not enough context.
+1. **Get the diff and the intent.** For an uncommitted review, inspect staged changes, unstaged changes and relevant untracked files. Read the full diff, then open surrounding code for every non-trivial hunk; a hunk alone is not enough context.
 2. **Check, in order of severity:**
    - Correctness: logic errors, wrong conditions, off-by-one, nil/null handling, unhandled errors, broken invariants.
    - Security: injection, path traversal, secrets in code or logs, missing authz checks, unsafe deserialisation (see `security-review` for depth).
@@ -28,7 +28,7 @@ End with a one-line verdict. If there are no real findings, say so plainly.
 
 ## Constraints
 - Do not invent issues or pad the list. No style nits the formatter would fix.
-- Do not edit code unless asked to fix the findings.
+- Keep the review read-only. Report unrelated issues separately if they are material. Apply fixes only when implementation is explicitly requested.
 
 ## Done when
 Every reported finding has a location, a concrete scenario and was verified against the code.

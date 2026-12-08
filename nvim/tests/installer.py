@@ -83,6 +83,16 @@ chmod +x "$3/bin/python"''')
         self.assertFalse(list(config.parent.glob('nvim.backup-*')))
         self.assertFalse(list(config.parent.glob('nvim-install.*')))
 
+    def test_first_runtime_failure_removes_active_config(self):
+        config = self.home / 'config/nvim'
+        result = self.install(MOCK_FAIL_NVIM='1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(config.exists())
+        failed = list(config.parent.glob('nvim.install-failed-*'))
+        self.assertEqual(len(failed), 1)
+        self.assertTrue((failed[0] / 'bin/bootstrap.lua').is_file())
+        self.assertEqual(self.install().returncode, 0)
+
     def test_runtime_failure_restores_previous_config(self):
         config = self.home / 'config/nvim'
         config.mkdir(parents=True)
@@ -94,6 +104,19 @@ chmod +x "$3/bin/python"''')
         self.assertEqual(len(failed), 1)
         self.assertTrue((failed[0] / 'bin/bootstrap.lua').is_file())
         self.assertEqual(self.install().returncode, 0)
+
+    def test_runtime_failure_restores_backup_when_new_config_is_gone(self):
+        config = self.home / 'config/nvim'
+        config.mkdir(parents=True)
+        (config / 'init.lua').write_text('previous config')
+        self.stub('nvim', '''if [[ ${*: -1} != --plugins ]]; then
+    mv "$XDG_CONFIG_HOME/nvim" "$XDG_CONFIG_HOME/moved-during-setup"
+    exit 1
+fi''')
+        result = self.install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((config / 'init.lua').read_text(), 'previous config')
+        self.assertTrue((config.parent / 'moved-during-setup/bin/bootstrap.lua').is_file())
 
     def test_linux_dependencies_and_unsupported_platform(self):
         result = self.install(MOCK_OS='Linux', MOCK_ARCH='x86_64')

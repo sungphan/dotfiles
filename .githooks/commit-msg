@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+trailers=$(git interpret-trailers --parse "$1")
+if { cat "$1"; printf '\n%s\n' "$trailers"; } | grep -Eiq '^[[:space:]]*Co-authored-by[[:space:]]*:.*<(noreply@anthropic\.com|codex@openai\.com|([0-9]+\+)?(claude|codex)\[bot\]@users\.noreply\.github\.com)>[[:space:]]*$'; then
+    echo 'Remove the unwanted AI Co-authored-by line from the commit message.' >&2
+    exit 1
+fi
+if grep -Eiq '^[[:space:]]*(🤖[[:space:]]*)?Generated (by|with) (Claude( Code)?|Codex|GitHub Copilot|\[Claude Code\]\(https://[^[:space:]()]+\))[.!]?[[:space:]]*$' "$1"; then
+    echo 'Remove the AI generation footer from the commit message.' >&2
+    exit 1
+fi

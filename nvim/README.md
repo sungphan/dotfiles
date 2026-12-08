@@ -38,7 +38,8 @@ versions, then installs language servers, tools and Treesitter parsers. It
 needs internet access, several minutes and a few GB of disk space. If setup
 fails after replacing an existing config, the installer restores the old config
 and keeps the new checkout as `nvim.install-failed-*`. Rerun the same command
-to retry.
+to retry. A failed first install also moves the incomplete
+checkout aside as `nvim.install-failed-*` once it has reached the config path.
 
 ### macOS
 
@@ -456,8 +457,8 @@ models, use the connected chat’s model list or enter the model ID manually.
 The picker shows providers with an API key or an installed CLI. GitHub Copilot
 uses its own sign-in. An installed CLI still needs working credentials. Press
 Enter after a successful response to insert it. If the source window changed
-files, the answer is copied. For `aG`, Enter inserts into an open commit buffer
-for the same repository or copies the message. Press `q` or Esc to cancel and close.
+files or its buffer cannot be edited, the answer is copied. For `aG`, Enter inserts into an open, editable commit buffer
+for the same repository or copies the message. Closing the popup with `q`, Esc or `:quit` cancels a pending request.
 
 In a chat: `Enter` or `Ctrl+s` sends, `q` stops, `ga` changes the model, `?`
 lists every chat key, `#{buffer}` adds the current file, `/file` and `/buffer`

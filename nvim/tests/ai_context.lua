@@ -25,7 +25,11 @@ quick.backend = function()
 end
 vim.system = function(_, opts)
     cwd = opts.cwd
-    return {}
+    return {
+        is_closing = function()
+            return true
+        end,
+    }
 end
 local view = quick.run("test")
 assert(cwd == b, "popup loses source project")
@@ -80,6 +84,11 @@ local commit_b = vim.fn.bufadd(b .. "/.git/COMMIT_EDITMSG")
 vim.fn.bufload(commit_b)
 vim.bo[commit_b].filetype = "NeogitCommitMessage"
 vim.api.nvim_win_set_buf(commit_win, commit_b)
+vim.bo[commit_b].modifiable = false
+accept("copy for B")
+assert(copied == "copy for B", "uneditable commit buffer did not copy the message")
+assert(vim.api.nvim_buf_get_lines(commit_b, 0, 1, false)[1] == "draft", "uneditable commit draft changed")
+vim.bo[commit_b].modifiable = true
 accept("message for B")
 assert(vim.api.nvim_buf_get_lines(commit_b, 0, 1, false)[1] == "message for B", "matching commit buffer skipped")
 vim.system, quick.backend, quick.run = system, backend, run

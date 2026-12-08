@@ -50,6 +50,7 @@ if (Test-Path (Join-Path $configDir '.git')) {
     $reuse = $LASTEXITCODE -eq 0 -and $origin -match 'github\.com[:/]sung2708/nvim-config(\.git)?$'
 }
 $backup = $null
+$activated = $false
 try {
     if ($reuse) {
         if (-not (Test-Path (Join-Path $configDir 'bin\bootstrap.lua'))) { throw 'Update this checkout to include bin/bootstrap.lua, then rerun.' }
@@ -63,6 +64,7 @@ try {
             Write-Host "Previous config: $backup"
         }
         Move-Item $staging $configDir
+        $activated = $true
     }
 
     $toolchain = Join-Path $dataDir 'nvim-config\toolchain'
@@ -73,11 +75,12 @@ try {
     Invoke-Native nvim @('--headless', '-u', 'NONE', '-i', 'NONE', '-l', (Join-Path $configDir 'bin\bootstrap.lua'), '--plugins')
     Invoke-Native nvim @('--headless', '-u', 'NONE', '-i', 'NONE', '-l', (Join-Path $configDir 'bin\bootstrap.lua'))
 } catch {
+    if ($activated -and (Test-Path -LiteralPath $configDir)) {
+        $failed = $configDir + '.install-failed-' + [guid]::NewGuid()
+        Move-Item -LiteralPath $configDir -Destination $failed
+        Write-Host "Incomplete config saved at: $failed"
+    }
     if ($backup -and (Test-Path -LiteralPath $backup)) {
-        if (Test-Path -LiteralPath $configDir) {
-            $failed = $configDir + '.install-failed-' + [guid]::NewGuid()
-            Move-Item -LiteralPath $configDir -Destination $failed
-        }
         Move-Item -LiteralPath $backup -Destination $configDir
         Write-Host "Restored previous config: $configDir"
     }

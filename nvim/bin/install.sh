@@ -2,11 +2,20 @@
 set -euo pipefail
 staging=''
 backup=''
+activated=0
 finish() {
     local result=$?
-    if ((result != 0)) && [[ -n $backup && ( -e $backup || -L $backup ) ]]; then
-        local failed="$config_dir.install-failed-${backup##*.backup-}"
-        if [[ ! -e $config_dir && ! -L $config_dir ]] || mv "$config_dir" "$failed"; then
+    if ((result != 0)); then
+        local can_restore=1
+        if ((activated)) && [[ -e $config_dir || -L $config_dir ]]; then
+            local failed="$config_dir.install-failed-$(date +%Y%m%d-%H%M%S)-$$"
+            if mv "$config_dir" "$failed"; then
+                printf 'Incomplete config saved at: %s\n' "$failed" >&2
+            else
+                can_restore=0
+            fi
+        fi
+        if ((can_restore)) && [[ -n $backup && ( -e $backup || -L $backup ) ]]; then
             if mv "$backup" "$config_dir"; then
                 printf 'Restored previous config: %s\n' "$config_dir" >&2
             fi
@@ -97,6 +106,7 @@ else
         printf 'Previous config: %s\n' "$backup"
     fi
     mv "$staging" "$config_dir"
+    activated=1
 fi
 
 export NVIM_APPNAME=nvim
@@ -108,6 +118,7 @@ export SUNGP_INSTALL_PATH="$data_dir/nvim-config/toolchain/node_modules/tree-sit
 # the config keeps the Python provider off for faster .py startup.
 nvim --headless -u NONE -i NONE -l "$config_dir/bin/bootstrap.lua" --plugins
 nvim --headless -u NONE -i NONE -l "$config_dir/bin/bootstrap.lua"
+activated=0
 backup=''
 printf '\nInstalled. Open Neovim: %s/bin/nvim .\n' "$brew_prefix"
 printf 'Open a new terminal to use nvim from PATH.\n'

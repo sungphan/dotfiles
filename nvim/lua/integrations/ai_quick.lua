@@ -135,12 +135,21 @@ end
 
 local function map_keys(view, job, on_accept)
     local opts = { buffer = view.buf, nowait = true, silent = true }
+    vim.api.nvim_create_autocmd("WinClosed", {
+        pattern = tostring(view.win),
+        once = true,
+        callback = function()
+            if view.done or not job then
+                return
+            end
+            if job.cancel then
+                job:cancel()
+            elseif not job:is_closing() then
+                job:kill(15)
+            end
+        end,
+    })
     local function quit()
-        if job and job.cancel then
-            job:cancel()
-        elseif job and not job:is_closing() then
-            job:kill(15)
-        end
         close(view)
     end
     vim.keymap.set("n", "q", quit, opts)
@@ -158,12 +167,16 @@ local function map_keys(view, job, on_accept)
         close(view)
         if on_accept then
             on_accept(text)
-        elseif vim.api.nvim_win_is_valid(view.origin) and vim.api.nvim_win_get_buf(view.origin) == view.origin_buf then
+        elseif
+            vim.api.nvim_win_is_valid(view.origin)
+            and vim.api.nvim_win_get_buf(view.origin) == view.origin_buf
+            and vim.bo[view.origin_buf].modifiable
+        then
             vim.api.nvim_set_current_win(view.origin)
             vim.api.nvim_put(vim.split(text, "\n", { plain = true }), "l", true, true)
         else
             vim.fn.setreg("+", text)
-            vim.notify("Source window changed; AI answer copied", vim.log.levels.INFO)
+            vim.notify("Source buffer unavailable for editing; AI answer copied", vim.log.levels.INFO)
         end
     end, opts)
 end
@@ -189,6 +202,7 @@ local function append(view, chunk)
 end
 
 local function finish(view, success)
+    view.done = true
     view.ready = success and text_of(view) ~= ""
     if vim.api.nvim_win_is_valid(view.win) then
         vim.api.nvim_win_set_config(view.win, {
@@ -356,7 +370,7 @@ function M.ask()
 end
 
 ---Write a Conventional Commit message for the staged diff. <CR> in the float
----puts it into this repository's commit buffer if open, otherwise copies it.
+---puts it into this repository's editable commit buffer if open, otherwise copies it.
 function M.commit_message()
     local root = project_root()
     local commit_path = vim.system({ "git", "rev-parse", "--path-format=absolute", "--git-path", "COMMIT_EDITMSG" }, {
@@ -376,7 +390,7 @@ function M.commit_message()
             end
             local prompt = "Write a concise Conventional Commit message for this staged diff. "
                 .. "Output only the commit message: a subject line under 72 characters, a blank line, "
-                .. "then a short body only if it adds information.\n\n````diff\n"
+                .. "then a short body only if it adds information. Omit AI co-author trailers, signatures, generation footers, and watermarks.\n\n````diff\n"
                 .. result.stdout
                 .. "\n````"
             M.run(prompt, {
@@ -387,6 +401,7 @@ function M.commit_message()
                         local buf = vim.api.nvim_win_get_buf(win)
                         if
                             target
+                            and vim.bo[buf].modifiable
                             and vim.uv.fs_realpath(vim.api.nvim_buf_get_name(buf)) == target
                             and (vim.bo[buf].filetype == "gitcommit" or vim.bo[buf].filetype == "NeogitCommitMessage")
                         then

@@ -32,6 +32,9 @@ fzf, bat, eza and delta — shares the Catppuccin Mocha palette.
 | 📂 `eza/`       | eza colour theme                                 | `~/.config/eza`       |
 | ⚡ `fastfetch/` | fastfetch layout                                 | `~/.config/fastfetch` |
 
+See the [AI workflow guide](nvim/docs/ai/WORKFLOW_GUIDE.md) for skill
+installation, Git hook setup and identity checks for multiple accounts.
+
 ## 📋 Requirements
 
 ✅ **Required** — the configs call these directly and break without them:

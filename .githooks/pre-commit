@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+
+name=$(git config --get user.name || :)
+email=$(git config --get user.email || :)
+if [ -z "$name" ] || [ -z "$email" ]; then
+    echo 'Set user.name and user.email for this repository before committing.' >&2
+    exit 1
+fi
+expected="$name <$email>"
+for role in AUTHOR COMMITTER; do
+    if [ "$role" = AUTHOR ] && [ "${DOTFILES_KEEP_AUTHOR:-}" = 1 ]; then
+        continue
+    fi
+    ident=$(git var "GIT_${role}_IDENT")
+    case "$ident" in
+        "$expected "*) ;;
+        *)
+            echo "Expected Git $role to be $expected. Check git var GIT_${role}_IDENT." >&2
+            if [ "$role" = AUTHOR ]; then
+                echo 'To intentionally retain a different author, set DOTFILES_KEEP_AUTHOR=1 for this commit.' >&2
+            fi
+            exit 1
+            ;;
+    esac
+done
+
+git diff --cached --check

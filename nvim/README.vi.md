@@ -37,7 +37,8 @@ config cũ thành `nvim.backup-<thời-gian>`, cài plugin đúng phiên bản �
 rồi cài language server, công cụ và parser Treesitter. Cần internet, vài phút
 và vài GB ổ đĩa. Nếu cài đặt lỗi sau khi thay cấu hình, bộ cài khôi phục cấu
 hình cũ và giữ checkout mới ở `nvim.install-failed-*`. Chạy lại đúng lệnh đó
-để thử lại.
+để thử lại. Nếu lần cài đầu thất bại sau khi đặt checkout
+vào vị trí cấu hình, bộ cài chuyển checkout sang `nvim.install-failed-*`.
 
 ### macOS
 
@@ -435,8 +436,8 @@ Codex. Với CLI, chọn model từ chat đã kết nối hoặc nhập model ID
 
 Menu chỉ hiện provider có API key hoặc CLI đã cài. Copilot dùng đăng nhập riêng. CLI vẫn cần thông tin xác thực.
 Trong popup, Enter chỉ nhận kết quả sau khi yêu cầu thành công. Nếu cửa sổ gốc
-đã đổi file, kết quả được copy. Với `aG`, Enter chèn vào buffer commit của đúng
-repo nếu đang mở, hoặc copy vào clipboard. Nhấn `q` hoặc Esc để hủy và đóng.
+đã đổi file hoặc buffer không cho chỉnh sửa, kết quả được copy. Với `aG`, Enter chèn vào buffer commit của đúng
+repo nếu buffer đang mở và cho chỉnh sửa, hoặc copy vào clipboard. Đóng popup bằng `q`, Esc hoặc `:quit` sẽ hủy yêu cầu đang chạy.
 
 Trong chat: `Enter` hoặc `Ctrl+s` để gửi, `q` dừng, `ga` đổi model, `?` xem
 mọi phím của chat, `#{buffer}` thêm file đang mở, `/file` và `/buffer` chọn

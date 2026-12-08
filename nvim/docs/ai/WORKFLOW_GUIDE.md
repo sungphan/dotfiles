@@ -134,3 +134,85 @@ The command prompts for the key, so it never lands in shell history. Use
 `codecompanion-anthropic`, `codecompanion-openai` or `codecompanion-gemini` for
 the others, or export `OPENROUTER_API_KEY` etc. Restart Neovim; the provider
 then appears in `Space aA` and `Space aM`.
+
+## Task, review and commit
+
+1. State the expected result, files in scope and verification command. For review
+   and planning, use the agent’s read-only mode where available. For editing,
+   limit write access to the project or an isolated worktree and review any
+   proposed changes outside the agreed scope.
+2. Reproduce a bug before editing. Use `#{tests}` or `#{task}` for evidence, then
+   rerun the original failing check. Record the command and its result.
+3. Review the diff, including new files. Stage only approved changes and check
+   the staged diff again. `Space aG` drafts the message from that staged diff.
+4. Commit, push or merge only when explicitly requested for that action. Check
+   the effective Git identity in the current repository.
+
+The [Git hooks](../../../.githooks/) check author and committer against the
+repository’s effective `user.name` and `user.email`, then check staged whitespace
+and common unwanted AI trailers and footers. Automatic merge commits run the
+same identity and staged whitespace checks. For an amend that intentionally
+keeps a different author, use `DOTFILES_KEEP_AUTHOR=1 git commit --amend --no-edit`.
+This exception applies only to the author check for that invocation.
+
+From the dotfiles repository root, inspect the current hook path first.
+An empty result means Git uses its default hooks directory. Check for existing
+custom hooks before switching paths.
+
+```sh
+git config --show-origin --get core.hooksPath
+git rev-parse --git-path hooks
+```
+
+Enable and verify the hooks for this checkout:
+
+```sh
+git config --local core.hooksPath .githooks
+git config --show-origin --get core.hooksPath
+git remote get-url origin
+git config --show-origin --get-regexp '^user\.(name|email)$'
+git var GIT_AUTHOR_IDENT
+git var GIT_COMMITTER_IDENT
+```
+
+Compare both identities with the account intended for that remote. A fresh
+clone requires its own hook setup.
+
+SSH host aliases select credentials for clone, fetch and push. Git author
+identity is separate. To select it by the SSH alias recorded in the remote URL,
+add a conditional include to your personal Git config, for example:
+
+```gitconfig
+[includeIf "hasconfig:remote.*.url:git@work-alias:*/**"]
+    path = ~/.gitconfig-work
+```
+
+Set the work name and email in that included file. A repo-local identity
+overrides the included defaults. If more than one remote matches different
+profiles, set the identity explicitly for that checkout. If you already use
+another hooks path, integrate these hooks before changing it.
+Local hooks can be bypassed and cannot attest to testing, review or file scope.
+Use the agent sandbox for write permissions and project CI for shared checks.
+
+For CLI status in Neovim, use CodeCompanion’s existing events and hook support.
+Check which executable and account profile the hook installer targets before
+using it. In particular, the Claude Personal launcher wraps Claude with `env`.
+Keep approval decisions with the user, and keep provider-specific hook files
+out of shared Git configuration. See [Git hooks](https://git-scm.com/docs/githooks)
+and [Claude Code hooks](https://code.claude.com/docs/en/hooks).
+
+## Choosing a skill
+
+- Ask for `implementation-plan` when you want a plan before edits.
+- Use `code-review` for a diff, branch or PR. `Space aW` → Review covers the working tree.
+- Use `code-audit` for a whole repo or a named area. Pick it with `Space aj` in
+  CodeCompanion or ask for it by name in an external agent.
+- Use `feature-implementation` or `bug-investigation` when you want code changed.
+
+The two new skills live under `agents/skills`. Run `bash agents/install.sh`
+from the dotfiles repository to link them into the supported local skill
+folders. Existing custom skill links and directories are preserved. In a new
+session, use `Space aj` in Neovim or name the skill in your CLI prompt. For
+plan-only work, reviews and audits, use your agent’s read-only mode when available. For implementation, define the files and verification
+command before editing. Skills guide behavior. Tool permissions enforce
+write access.

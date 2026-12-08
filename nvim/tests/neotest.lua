@@ -52,6 +52,9 @@ local ok, err = xpcall(function()
         "Neotest missed the failing Go test"
     )
     io.stdout:write("PASS Neotest reports the failing Go test after an edit\n")
+    local context = require("integrations.ai_context.tests").new({}):cli_render()
+    assert(context and context.block:find("sample_test.go::TestPass", 1, true), "CLI context missed the failed Go test")
+    io.stdout:write("PASS CLI context includes the failed Go test\n")
     io.stdout:flush()
 end, debug.traceback)
 for _, client in ipairs(vim.lsp.get_clients()) do

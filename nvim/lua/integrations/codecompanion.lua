@@ -269,7 +269,9 @@ local function staged_diff()
         return "There are no staged changes. Ask the user to stage the intended changes before generating a commit message."
     end
 
-    return "Generate a concise Conventional Commit message for this staged diff:\n\n````diff\n" .. diff .. "\n````"
+    return "Generate a concise Conventional Commit message. Omit AI co-author trailers, signatures, generation footers, and watermarks.\n\n````diff\n"
+        .. diff
+        .. "\n````"
 end
 
 function M.run_selection_prompt(alias)

@@ -157,7 +157,7 @@ assert(vim.wait(1000, function()
 end))
 assert(vim.api.nvim_win_get_config(view.win).title[1][1]:find("http-model", 1, true), "popup hides model")
 vim.fn.maparg("q", "n", false, true).callback()
-assert(cancelled and sent == 1, "HTTP request not cancelled")
+assert(not cancelled and sent == 1, "completed HTTP request cancelled again")
 local source_win = vim.api.nvim_get_current_win()
 local source_buf = vim.api.nvim_get_current_buf()
 local other = vim.api.nvim_create_buf(true, false)
@@ -187,6 +187,15 @@ assert(
     table.concat(vim.api.nvim_buf_get_lines(source_buf, 0, -1, false), "\n"):find("answer", 1, true),
     "unchanged source no longer accepts answers"
 )
+vim.bo[source_buf].modifiable = false
+copied = nil
+view = quick.run("question")
+assert(vim.wait(1000, function()
+    return view.ready
+end))
+vim.fn.maparg("<CR>", "n", false, true).callback()
+assert(copied == "answer", "answer was not copied when the source buffer was unmodifiable")
+vim.bo[source_buf].modifiable = true
 vim.fn.setreg = original_setreg
 vim.api.nvim_buf_delete(other, { force = true })
 
