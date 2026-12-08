@@ -1,5 +1,8 @@
 require("render-markdown").setup({
     file_types = { "markdown", "markdown.mdx", "codecompanion" },
+    ignore = function(buf)
+        return vim.b[buf].bigfile == true
+    end,
     heading = {
         width = "block",
         left_pad = 1,
@@ -28,3 +31,11 @@ require("render-markdown").setup({
         enabled = vim.fn.executable("utftex") == 1 or vim.fn.executable("latex2text") == 1,
     },
 })
+
+-- The first FileType event can finish before the lazy-loaded renderer is configured.
+local manager = require("render-markdown.core.manager")
+for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(buf) then
+        manager.attach(buf)
+    end
+end

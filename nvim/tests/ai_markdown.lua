@@ -2,8 +2,6 @@ vim.opt.rtp:prepend(vim.fn.getcwd())
 local plugins = vim.env.SUNGP_TEST_PLUGIN_ROOT or (vim.fn.stdpath("data") .. "/lazy")
 vim.opt.rtp:prepend(plugins .. "/render-markdown.nvim")
 vim.treesitter.language.register("markdown", "codecompanion")
-vim.cmd.runtime("plugin/render-markdown.lua")
-require("integrations.render-markdown")
 require("integrations.codecompanion")
 
 local buf = vim.api.nvim_create_buf(false, true)
@@ -11,6 +9,18 @@ vim.api.nvim_set_current_buf(buf)
 vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "# Initial reply", "", "", "" })
 vim.api.nvim_win_set_cursor(0, { 4, 0 })
 vim.bo[buf].filetype = "codecompanion"
+local other_chat = vim.api.nvim_create_buf(false, true)
+vim.bo[other_chat].filetype = "codecompanion"
+local big = vim.api.nvim_create_buf(true, false)
+vim.b[big].bigfile = true
+vim.bo[big].filetype = "markdown"
+vim.cmd.runtime("plugin/render-markdown.lua")
+require("integrations.render-markdown")
+local manager = require("render-markdown.core.manager")
+assert(manager.attached(other_chat), "renderer missed a chat opened before loading")
+assert(not manager.attached(big), "loading the renderer attached it to a protected buffer")
+vim.api.nvim_exec_autocmds("FileType", { buffer = big })
+assert(not manager.attached(big), "a later FileType event attached to a protected buffer")
 local ns = require("render-markdown.core.ui").ns
 local config = require("render-markdown.state").get(buf)
 
