@@ -393,7 +393,7 @@ function M.commit_message()
         return
     end
     local diff = { "git", "diff", "--no-ext-diff", "--no-relative", "--ignore-submodules=none", "--staged" }
-    local function draft(result, summary)
+    local function draft(result, full_patch_hash)
         vim.schedule(function()
             if result.code ~= 0 then
                 vim.notify("git diff failed: " .. (result.stderr or ""), vim.log.levels.ERROR)
@@ -411,25 +411,35 @@ function M.commit_message()
                 end
                 return
             end
-            if not summary and #result.stdout > 24 * 1024 then
-                vim.system(vim.list_extend(diff, { "--stat=100,70,50" }), system_opts, function(stat)
-                    draft(stat, true)
+            local patch_hash = full_patch_hash or vim.fn.sha256(result.stdout)
+            if not full_patch_hash and #result.stdout > 24 * 1024 then
+                vim.system(vim.list_extend(vim.deepcopy(diff), { "--stat=100,70,50" }), system_opts, function(stat)
+                    draft(stat, patch_hash)
                 end)
                 return
             end
-            if summary then
+            if full_patch_hash then
                 vim.notify("Staged patch is large. Drafting from the file summary.", vim.log.levels.INFO)
             end
             local prompt = "Write a concise Conventional Commit message for these staged changes. "
                 .. "Output only the commit message: a subject line under 72 characters, a blank line, "
                 .. "then a short body only if it adds information. Omit AI co-author trailers, signatures, generation footers, and watermarks.\n\n"
-                .. (summary and "File summary:\n````\n" or "````diff\n")
+                .. (full_patch_hash and "File summary:\n````\n" or "````diff\n")
                 .. result.stdout
                 .. "\n````"
             M.run(prompt, {
                 title = "Commit message",
                 cwd = root,
                 on_accept = function(text)
+                    local current = vim.system(diff, system_opts):wait(1500)
+                    if current.code ~= 0 then
+                        vim.notify("Could not verify staged changes. Run Space aG again.", vim.log.levels.WARN)
+                        return
+                    end
+                    if vim.fn.sha256(current.stdout) ~= patch_hash then
+                        vim.notify("Staged changes changed. Run Space aG again.", vim.log.levels.WARN)
+                        return
+                    end
                     for _, win in ipairs(vim.api.nvim_list_wins()) do
                         local buf = vim.api.nvim_win_get_buf(win)
                         if

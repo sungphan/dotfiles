@@ -76,7 +76,15 @@ vim.system = function(cmd, opts, callback)
         return system(cmd, opts, callback)
     end
     diff_calls = diff_calls + 1
-    callback({ code = 0, stdout = vim.tbl_contains(cmd, "--stat=100,70,50") and "file statistics" or staged_diff })
+    local result = { code = 0, stdout = vim.tbl_contains(cmd, "--stat=100,70,50") and "file statistics" or staged_diff }
+    if not callback then
+        return {
+            wait = function()
+                return result
+            end,
+        }
+    end
+    callback(result)
     return {}
 end
 local notify = vim.notify
@@ -165,10 +173,14 @@ end))
 assert(prompt:find("file statistics", 1, true), "large staged patch did not use file statistics")
 assert(not prompt:find("large patch line", 1, true), "large staged patch leaked into the prompt")
 assert(draft_cwd == b, "commit editor did not use its working tree")
+accept("summary draft")
+assert(vim.api.nvim_buf_get_lines(commit_b, 0, 1, false)[1] == "summary draft", "unchanged summary draft was rejected")
 vim.system = system
 local git_opts = { cwd = b }
 assert(system({ "git", "config", "diff.ignoreSubmodules", "all" }, git_opts):wait(5000).code == 0)
-local gitlink = "160000," .. ("1"):rep(40) .. ",module"
+local oid = system({ "git", "hash-object", "--stdin" }, { cwd = b, stdin = "", text = true }):wait(5000)
+assert(oid.code == 0, oid.stderr)
+local gitlink = "160000," .. vim.trim(oid.stdout) .. ",module"
 assert(system({ "git", "update-index", "--add", "--cacheinfo", gitlink }, git_opts):wait(5000).code == 0)
 vim.ui.select = function() end
 prompt = nil
@@ -179,6 +191,18 @@ assert(
     end),
     "staged submodule was omitted when diff.ignoreSubmodules was all"
 )
+vim.fn.writefile({ "new staged content" }, b .. "/changed.txt")
+assert(system({ "git", "add", "changed.txt" }, git_opts):wait(5000).code == 0)
+notice = nil
+vim.notify = function(message)
+    notice = message
+end
+local before_accept = vim.api.nvim_buf_get_lines(commit_b, 0, -1, false)
+copied = nil
+accept("stale draft")
+assert(not copied and vim.deep_equal(before_accept, vim.api.nvim_buf_get_lines(commit_b, 0, -1, false)))
+assert(notice and notice:find("Staged changes changed", 1, true))
+vim.notify = notify
 vim.ui.select = select
 vim.system, quick.backend, quick.run = system, backend, run
 vim.fn.setreg = setreg
