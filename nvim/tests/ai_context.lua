@@ -72,7 +72,7 @@ end
 local staged_diff = "staged diff"
 local diff_calls = 0
 vim.system = function(cmd, opts, callback)
-    if cmd[2] == "rev-parse" then
+    if cmd[2] == "rev-parse" or cmd[2] == "stripspace" then
         return system(cmd, opts, callback)
     end
     diff_calls = diff_calls + 1
@@ -103,7 +103,7 @@ end
 vim.fn.mkdir(b .. "/src")
 vim.api.nvim_buf_set_name(source, b .. "/src/source.lua")
 vim.notify = notify
-local select, executable, snacks = vim.ui.select, vim.fn.executable, package.loaded.snacks
+local select, executable, lazygit = vim.ui.select, vim.fn.executable, package.loaded["integrations.lazygit"]
 local choose_stage, staging_cwd
 vim.fn.executable = function(name)
     return name == "lazygit" and 1 or executable(name)
@@ -113,9 +113,9 @@ vim.ui.select = function(items, _, callback)
         callback(confirm and items[1] or nil)
     end
 end
-package.loaded.snacks = {
-    lazygit = function(opts)
-        staging_cwd = opts.cwd
+package.loaded["integrations.lazygit"] = {
+    open = function(root)
+        staging_cwd = root
     end,
 }
 staged_diff = ""
@@ -132,7 +132,7 @@ assert(vim.wait(1000, function()
 end))
 choose_stage(true)
 assert(staging_cwd == b and not prompt, "staging must open the source repo without calling AI")
-vim.ui.select, vim.fn.executable, package.loaded.snacks = select, executable, snacks
+vim.ui.select, vim.fn.executable, package.loaded["integrations.lazygit"] = select, executable, lazygit
 staged_diff = "staged diff"
 quick.commit_message()
 assert(vim.wait(1000, function()
@@ -152,8 +152,16 @@ accept("copy for B")
 assert(copied == "copy for B", "uneditable commit buffer did not copy the message")
 assert(vim.api.nvim_buf_get_lines(commit_b, 0, 1, false)[1] == "draft", "uneditable commit draft changed")
 vim.bo[commit_b].modifiable = true
+accept("copy without replacing draft")
+assert(copied == "copy without replacing draft", "existing commit message did not copy the AI draft")
+assert(vim.deep_equal(vim.api.nvim_buf_get_lines(commit_b, 0, -1, false), { "draft" }), "existing draft changed")
+assert(system({ "git", "config", "core.commentChar", ";" }, { cwd = b }):wait(5000).code == 0)
+vim.api.nvim_buf_set_lines(commit_b, 0, -1, false, { "", "; commit instructions" })
 accept("message for B")
-assert(vim.api.nvim_buf_get_lines(commit_b, 0, 1, false)[1] == "message for B", "matching commit buffer skipped")
+assert(
+    vim.deep_equal(vim.api.nvim_buf_get_lines(commit_b, 0, -1, false), { "message for B", "", "; commit instructions" }),
+    "comment-only buffer was skipped or its comments changed"
+)
 vim.notify = function(message)
     notice = message
 end
@@ -173,12 +181,13 @@ end))
 assert(prompt:find("file statistics", 1, true), "large staged patch did not use file statistics")
 assert(not prompt:find("large patch line", 1, true), "large staged patch leaked into the prompt")
 assert(draft_cwd == b, "commit editor did not use its working tree")
+vim.api.nvim_buf_set_lines(commit_b, 0, -1, false, { "" })
 accept("summary draft")
 assert(vim.api.nvim_buf_get_lines(commit_b, 0, 1, false)[1] == "summary draft", "unchanged summary draft was rejected")
 vim.system = system
 local git_opts = { cwd = b }
 assert(system({ "git", "config", "diff.ignoreSubmodules", "all" }, git_opts):wait(5000).code == 0)
-local oid = system({ "git", "hash-object", "--stdin" }, { cwd = b, stdin = "", text = true }):wait(5000)
+local oid = system({ "git", "hash-object", "-w", "--stdin" }, { cwd = b, stdin = "", text = true }):wait(5000)
 assert(oid.code == 0, oid.stderr)
 local gitlink = "160000," .. vim.trim(oid.stdout) .. ",module"
 assert(system({ "git", "update-index", "--add", "--cacheinfo", gitlink }, git_opts):wait(5000).code == 0)
@@ -191,6 +200,7 @@ assert(
     end),
     "staged submodule was omitted when diff.ignoreSubmodules was all"
 )
+assert(not prompt:find("\n:000000", 1, true), "raw Git status leaked into the prompt")
 vim.fn.writefile({ "new staged content" }, b .. "/changed.txt")
 assert(system({ "git", "add", "changed.txt" }, git_opts):wait(5000).code == 0)
 notice = nil
@@ -202,6 +212,30 @@ copied = nil
 accept("stale draft")
 assert(not copied and vim.deep_equal(before_accept, vim.api.nvim_buf_get_lines(commit_b, 0, -1, false)))
 assert(notice and notice:find("Staged changes changed", 1, true))
+local unmerged = ("100644 %s 2\tconflict.txt\n"):format(vim.trim(oid.stdout))
+vim.system = function(cmd, opts, callback)
+    if cmd[2] == "diff" then
+        local index = system({ "git", "update-index", "--index-info" }, { cwd = b, stdin = unmerged }):wait(5000)
+        assert(index.code == 0, index.stderr)
+    end
+    return system(cmd, opts, callback)
+end
+prompt, notice = nil, nil
+quick.commit_message()
+vim.wait(1000, function()
+    return notice ~= nil or prompt ~= nil
+end)
+assert(not prompt and notice and notice:find("Resolve and stage", 1, true), "Quick AI accepted an unresolved index")
+vim.system = system
+vim.fn.writefile({ "resolved content" }, b .. "/conflict.txt")
+assert(system({ "git", "add", "conflict.txt" }, git_opts):wait(5000).code == 0)
+quick.commit_message()
+assert(
+    vim.wait(1000, function()
+        return prompt and prompt:find("resolved content", 1, true)
+    end),
+    "Quick AI did not resume after staging the resolution"
+)
 vim.notify = notify
 vim.ui.select = select
 vim.system, quick.backend, quick.run = system, backend, run

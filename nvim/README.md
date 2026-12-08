@@ -372,6 +372,13 @@ Files are formatted on save (Java right after saving, so saving stays fast).
 | `Space hq` / `Space hQ` | Hunks to quickfix: buffer / all |
 | `Space tb` / `Space tw` / `Space tl` / `Space tn` | Toggle line blame / word diff / line highlight / number highlight |
 
+With Delta installed and LazyGit 0.66 or later, `Space gG` defaults to Delta
+unless your LazyGit config defines other renderers. With the bundled
+renderers, press `|` to switch to the raw Git view.
+Click a linked line number in the Delta view to open that line in the same
+Neovim session. In the Files panel, `e` opens the selected file in Neovim.
+From a shell, `git difftool --staged` opens staged changes in `nvimdiff`.
+
 ### Debugging and tests
 
 | Key | Action |

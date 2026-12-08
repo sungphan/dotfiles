@@ -75,7 +75,7 @@ return {
                 "<leader>gG",
                 function()
                     if vim.fn.executable("lazygit") == 1 then
-                        Snacks.lazygit({ cwd = require("helper.project").root() })
+                        require("integrations.lazygit").open(require("helper.project").root())
                     else
                         vim.notify("lazygit is not installed (brew install lazygit)", vim.log.levels.WARN)
                     end

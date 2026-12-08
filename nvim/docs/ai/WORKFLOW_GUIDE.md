@@ -150,7 +150,8 @@ then appears in `Space aA` and `Space aM`.
 4. Run `Space aG` to draft from the staged diff. If nothing is staged, it
    offers to open LazyGit in the same repository. In its Files panel, press
    `Space` on each file you want to stage. Press `q` to return, then run
-   `Space aG` again. Patches over 24 KiB use a file summary.
+   `Space aG` again. Patches over 24 KiB use a file summary. `Enter` fills an
+   empty commit editor or copies the draft if the editor already has a message.
 5. Commit, push or merge only when explicitly requested for that action. Check
    the effective Git identity in the current repository.
 

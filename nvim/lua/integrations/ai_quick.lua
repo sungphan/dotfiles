@@ -370,7 +370,7 @@ function M.ask()
 end
 
 ---Write a Conventional Commit message for the staged diff. <CR> in the float
----puts it into this repository's editable commit buffer if open, otherwise copies it.
+---fills an empty commit editor for this repository, otherwise copies the draft.
 function M.commit_message()
     local filetype = vim.bo.filetype
     local commit_buffer = filetype == "gitcommit" or filetype == "NeogitCommitMessage"
@@ -392,18 +392,43 @@ function M.commit_message()
         vim.notify("The commit buffer does not belong to the current Git working tree", vim.log.levels.WARN)
         return
     end
-    local diff = { "git", "diff", "--no-ext-diff", "--no-relative", "--ignore-submodules=none", "--staged" }
+    local diff = {
+        "git",
+        "diff",
+        "--no-ext-diff",
+        "--no-relative",
+        "--ignore-submodules=none",
+        "--no-color",
+        "--staged",
+        "--raw",
+    }
+    local patch = vim.list_extend(vim.deepcopy(diff), { "--patch" })
     local function draft(result, full_patch_hash)
         vim.schedule(function()
             if result.code ~= 0 then
                 vim.notify("git diff failed: " .. (result.stderr or ""), vim.log.levels.ERROR)
                 return
             end
-            if vim.trim(result.stdout or "") == "" then
+            local stdout = result.stdout or ""
+            local start = 1
+            -- Git writes raw status records before the patch or stat.
+            while stdout:sub(start, start) == ":" do
+                local next_line = stdout:find("\n", start, true)
+                if stdout:sub(start, next_line):match("^[^\t]* U\t") then
+                    vim.notify(
+                        "Resolve and stage Git conflicts before generating a commit message",
+                        vim.log.levels.WARN
+                    )
+                    return
+                end
+                start = next_line + 1
+            end
+            local content = stdout:sub(start):gsub("^\n", "")
+            if vim.trim(content) == "" then
                 if vim.fn.executable("lazygit") == 1 then
                     vim.ui.select({ "Open LazyGit to stage changes" }, { prompt = "No staged changes" }, function(item)
                         if item then
-                            require("snacks").lazygit({ cwd = root })
+                            require("integrations.lazygit").open(root)
                         end
                     end)
                 else
@@ -411,8 +436,8 @@ function M.commit_message()
                 end
                 return
             end
-            local patch_hash = full_patch_hash or vim.fn.sha256(result.stdout)
-            if not full_patch_hash and #result.stdout > 24 * 1024 then
+            local patch_hash = full_patch_hash or vim.fn.sha256(stdout)
+            if not full_patch_hash and #content > 24 * 1024 then
                 vim.system(vim.list_extend(vim.deepcopy(diff), { "--stat=100,70,50" }), system_opts, function(stat)
                     draft(stat, patch_hash)
                 end)
@@ -425,13 +450,13 @@ function M.commit_message()
                 .. "Output only the commit message: a subject line under 72 characters, a blank line, "
                 .. "then a short body only if it adds information. Omit AI co-author trailers, signatures, generation footers, and watermarks.\n\n"
                 .. (full_patch_hash and "File summary:\n````\n" or "````diff\n")
-                .. result.stdout
+                .. content
                 .. "\n````"
             M.run(prompt, {
                 title = "Commit message",
                 cwd = root,
                 on_accept = function(text)
-                    local current = vim.system(diff, system_opts):wait(1500)
+                    local current = vim.system(patch, system_opts):wait(1500)
                     if current.code ~= 0 then
                         vim.notify("Could not verify staged changes. Run Space aG again.", vim.log.levels.WARN)
                         return
@@ -440,6 +465,7 @@ function M.commit_message()
                         vim.notify("Staged changes changed. Run Space aG again.", vim.log.levels.WARN)
                         return
                     end
+                    local copy_notice = "Commit message copied"
                     for _, win in ipairs(vim.api.nvim_list_wins()) do
                         local buf = vim.api.nvim_win_get_buf(win)
                         if
@@ -448,18 +474,28 @@ function M.commit_message()
                             and vim.uv.fs_realpath(vim.api.nvim_buf_get_name(buf)) == target
                             and (vim.bo[buf].filetype == "gitcommit" or vim.bo[buf].filetype == "NeogitCommitMessage")
                         then
+                            local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+                            local existing = vim.system({ "git", "stripspace", "--strip-comments" }, {
+                                cwd = root,
+                                text = true,
+                                stdin = table.concat(lines, "\n") .. "\n",
+                            }):wait(1500)
+                            if existing.code ~= 0 or existing.stdout ~= "" then
+                                copy_notice = "Commit draft copied. Review the commit editor before pasting."
+                                break
+                            end
                             vim.api.nvim_set_current_win(win)
                             vim.api.nvim_buf_set_lines(buf, 0, 0, false, vim.split(text, "\n", { plain = true }))
                             return
                         end
                     end
                     vim.fn.setreg("+", text)
-                    vim.notify("Commit message copied", vim.log.levels.INFO)
+                    vim.notify(copy_notice, vim.log.levels.INFO)
                 end,
             })
         end)
     end
-    vim.system(diff, system_opts, draft)
+    vim.system(patch, system_opts, draft)
 end
 
 return M
