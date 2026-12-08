@@ -405,7 +405,15 @@ From a shell, `git difftool --staged` opens staged changes in `nvimdiff`.
 | `Space or` / `Space ot` | Run a task / task list (Overseer) |
 | `Space qs` / `Space ql` / `Space qS` | Restore session: this folder / last / pick |
 | `Space qd` | Stop saving the session |
-| `Space td` / `Space tD` / `Space tN` | Todo lists: global / project / due items |
+| `Space td` / `Space tD` / `Space tN` | Global todos / current file's project todos / due items in the loaded list |
+
+Open `Space tD` before `Space tN` to see due items for the current file's
+project. Use `Space td` first for global due items.
+
+Project todos are saved as `dooing.json` at the Git root by default. For
+private todos, add `/dooing.json` to the file reported by
+`git rev-parse --git-path info/exclude`, run from the repository root. Git
+only ignores untracked files, so check the staged diff before committing.
 
 ### UI toggles
 

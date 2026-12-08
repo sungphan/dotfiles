@@ -8,6 +8,7 @@ return {
             { "<leader>tN", "<cmd>DooingDue<cr>", desc = "Todo: Due Items" },
         },
         opts = {
+            keymaps = { open_project_todo = false },
             per_project = {
                 enabled = true,
                 default_filename = "dooing.json",
@@ -21,5 +22,8 @@ return {
                 on_open = true,
             },
         },
+        config = function(_, opts)
+            require("integrations.dooing")(opts)
+        end,
     },
 }
