@@ -142,8 +142,28 @@ local function launch(file, low_spec)
 end
 
 local ok, err = xpcall(function()
+    local bigfile = fixture .. "/large.txt"
+    vim.fn.writefile({ string.rep("x", 1100000) }, bigfile)
+    local big = launch(bigfile)
+    lua(big, [[
+        assert(vim.b.bigfile, 'expected a bigfile buffer')
+        local plugins = require('lazy.core.config').plugins
+        assert(not plugins['hlchunk.nvim']._.loaded, 'bigfile loaded hlchunk')
+        assert(not plugins['indent-blankline.nvim']._.loaded, 'bigfile loaded indent guides')
+    ]])
+    lua(big, ("vim.cmd.edit(%q)"):format(project_dir .. "/sample.txt"))
+    lua(big, [[
+        assert(require('lazy.core.config').plugins['hlchunk.nvim']._.loaded, 'bigfile consumed the indent trigger')
+        assert(require('ibl').initialized, 'indent guides did not initialize for the next file')
+    ]])
+    vim.fn.jobstop(big)
+    print("PASS first bigfile skips indent plugins and the next eligible file loads them")
     local job = launch(project_dir .. "/sample.txt")
-    lua(job, "return true")
+    lua(job, [[
+        local plugins = require('lazy.core.config').plugins
+        assert(plugins['hlchunk.nvim']._.loaded, 'hlchunk must load on the first file')
+        assert(require('ibl').initialized, 'indent guides must be ready on the first file')
+    ]])
     request(job, "nvim_input", "ihello")
     vim.wait(1500)
     assert(lua(job, "return vim.api.nvim_get_mode().mode") == "i", "first insert did not enter Insert mode")
@@ -158,7 +178,7 @@ local ok, err = xpcall(function()
         job,
         [[
       for _, key in ipairs({ 'ff', 'fg', 'fF', 'fG', 'fE', 'fN', 'fR', 'fw', 'fl', 'fO', 'fk',
-          'ut', 'uz', 'uZ', 'u.', 'uS', 'uw', 'ud', 'uf', 'uF', 'up', 'uP', 'ui', 'uc', 'ub' }) do
+          'ut', 'uz', 'uZ', 'u.', 'uS', 'uw', 'ud', 'uf', 'uF', 'up', 'uP', 'ui', 'uc', 'uI', 'ub' }) do
         local mapping = vim.fn.maparg(' ' .. key, 'n', false, true)
         assert(mapping.desc, 'missing key: ' .. key)
       end
@@ -285,6 +305,8 @@ local ok, err = xpcall(function()
         assert(vim.g.sungp_low_spec)
         local plugins = require('lazy.core.config').plugins
         assert(not plugins['todo-comments.nvim']._.loaded, 'TODO should remain lazy in low-spec mode')
+        assert(not plugins['hlchunk.nvim']._.loaded, 'hlchunk should remain lazy in low-spec mode')
+        assert(not plugins['indent-blankline.nvim']._.loaded, 'indent guides should remain lazy in low-spec mode')
         for _, lhs in ipairs({ ']t', '[t', ' xt', ' xf', ' xq', ' xl', ' xF', ' xR' }) do
             assert(vim.fn.maparg(lhs, 'n', false, true).desc, 'missing low-spec key: ' .. lhs)
         end

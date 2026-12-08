@@ -238,7 +238,17 @@ return {
         "shellRaining/hlchunk.nvim",
         dependencies = { "lukas-reineke/indent-blankline.nvim" },
         lazy = true,
-        init = not vim.g.sungp_low_spec and defer_after_vimenter("hlchunk.nvim", 360) or nil,
+        init = not vim.g.sungp_low_spec and function(plugin)
+            vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
+                callback = function(args)
+                    if vim.b[args.buf].bigfile or vim.bo[args.buf].buftype ~= "" then
+                        return
+                    end
+                    require("lazy").load({ plugins = { plugin.name } })
+                    return true
+                end,
+            })
+        end or nil,
         keys = {
             { "iH", mode = { "x", "o" }, desc = "Inside Highlighted Chunk" },
             {

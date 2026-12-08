@@ -3,6 +3,15 @@ local neotree = require("neo-tree")
 neotree.setup({
     close_if_last_window = true,
     popup_border_style = "rounded",
+    event_handlers = {
+        {
+            event = "neo_tree_window_after_open",
+            handler = function(args)
+                vim.wo[args.winid][0].cursorcolumn = false
+                vim.wo[args.winid][0].cursorline = true
+            end,
+        },
+    },
     default_component_configs = {
         indent = {
             indent_size = 2,

@@ -101,6 +101,19 @@ local ok, err = xpcall(function()
     )
     print("PASS Python debugger resolves the interpreter on each launch")
 
+    require("config.autocmds")
+    vim.bo.filetype = "neo-tree"
+    vim.wo.cursorline = true
+    vim.api.nvim_exec_autocmds("InsertEnter", {})
+    assert(vim.wo.cursorline, "Neo-tree lost the selected row when opening the filter")
+    vim.bo.filetype = "lua"
+    vim.wo.cursorcolumn = true
+    vim.api.nvim_exec_autocmds("InsertEnter", {})
+    assert(not vim.wo.cursorline and not vim.wo.cursorcolumn, "cursor highlights remained on while editing")
+    vim.api.nvim_exec_autocmds("InsertLeave", {})
+    assert(vim.wo.cursorline and vim.wo.cursorcolumn, "editor cursor highlights did not return")
+    print("PASS Neo-tree keeps its selection while editor cursor highlights pause in Insert mode")
+
     local theme = require("config.theme")
     for _, bg in ipairs({ 0xeeeeee, 0x222222, false }) do
         vim.api.nvim_set_hl(0, "Normal", { fg = 0x888888, bg = bg or nil })

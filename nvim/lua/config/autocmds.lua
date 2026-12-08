@@ -165,6 +165,10 @@ vim.api.nvim_create_autocmd("FileType", {
 vim.api.nvim_create_autocmd("InsertEnter", {
     group = core_group,
     callback = function()
+        -- The Neo-tree filter keeps the selection in the tree while its prompt takes focus.
+        if vim.bo.filetype == "neo-tree" or vim.bo.filetype == "neo-tree-popup" then
+            return
+        end
         local win = vim.api.nvim_get_current_win()
         vim.w[win].sungp_restore_cursorcolumn = vim.wo[win].cursorcolumn
         vim.w[win].sungp_restore_cursorline = vim.wo[win].cursorline
