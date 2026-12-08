@@ -111,6 +111,66 @@ end))
 assert(created == 2)
 print("PASS Stop cancels a queued ACP prompt; a new prompt still submits")
 
+local saved_context = package.loaded["codecompanion.utils.context"]
+local buf = vim.api.nvim_get_current_buf()
+vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "NEARBY_CODE", "DIAGNOSTIC_LINE" })
+local context = { bufnr = buf, start_line = 2, end_line = 2, filetype = "lua", mode = "n" }
+package.loaded["codecompanion.utils.context"] = {
+    get = function()
+        return context
+    end,
+}
+package.loaded["codecompanion.helpers.code"] = {
+    get_diagnostics = function(first, last, source)
+        assert(first == 2 and last == 2 and source == buf)
+        return { { line_number = 2, severity = "ERROR", message = "FIXTURE_ERROR" } }
+    end,
+}
+local plugins = vim.env.SUNGP_TEST_PLUGIN_ROOT or (vim.fn.stdpath("data") .. "/lazy")
+vim.opt.rtp:prepend(plugins .. "/codecompanion.nvim")
+local validate_actions = require("codecompanion.action_palette").validate
+local build_messages = require("codecompanion.adapters.acp.helpers").build_messages
+local sent
+local prompt = actions.prompt_library()["Explain diagnostics"]
+package.loaded["codecompanion.action_palette"] = {
+    resolve_from_alias = function(alias)
+        assert(alias == "lsp")
+        return prompt
+    end,
+    resolve = function(item, source)
+        local message = item.prompts[1]
+        assert(message.opts.contains_code and message.condition(source))
+        local payload = build_messages({ roles = { user = "user" } }, {
+            messages = { { role = message.role, content = message.content(source), _meta = {} } },
+        })
+        assert(#payload == 1)
+        sent = payload[1].text
+    end,
+}
+local explain = assert(vim.iter(configured[1].keys):find(function(mapping)
+    return mapping[1] == "<leader>al"
+end))
+assert(vim.deep_equal(explain.mode, { "n", "v" }))
+explain[2]()
+assert(not sent, "started an AI request on a line without a diagnostic")
+assert(#validate_actions({ prompt }, context) == 0 and not prompt.prompts[1].condition(context))
+local namespace = vim.api.nvim_create_namespace("test-ai-code-action")
+vim.diagnostic.set(namespace, buf, { { lnum = 1, col = 0, message = "FIXTURE_ERROR" } })
+assert(#validate_actions({ prompt }, context) == 1)
+explain[2]()
+assert(sent:find("Do not edit files or run commands.", 1, true), "ACP dropped the chat-only instruction")
+assert(sent:find("DIAGNOSTIC_LINE", 1, true) and sent:find("FIXTURE_ERROR", 1, true))
+assert(not sent:find("NEARBY_CODE", 1, true), "included code outside the diagnostic line")
+vim.diagnostic.reset(namespace, buf)
+context.is_visual, context.code, context.mode = true, "SELECTED_CODE", "v"
+assert(#validate_actions({ prompt }, context) == 1)
+explain[2]()
+assert(sent:find("SELECTED_CODE", 1, true), "ignored selected code")
+package.loaded["codecompanion.utils.context"] = saved_context
+package.loaded["codecompanion.helpers.code"] = nil
+package.loaded["codecompanion.action_palette"] = nil
+print("PASS AI Code Action fallback scopes diagnostics and code")
+
 local quick = require("integrations.ai_quick")
 local quick_settings = require("integrations.ai_quick_config")
 local get_settings = quick_settings.get

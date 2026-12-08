@@ -42,12 +42,25 @@ local function cli_with_output(kind, prompt)
         end
         local agent = require("codecompanion.interactions.cli")
         local context = require("codecompanion.utils.context").get(0)
-        local module = require("integrations.ai_context." .. kind).new({ buffer_context = context })
         local session = agent.last_cli() or agent.create()
         if not session then
             return
         end
-        local output = module:cli_render(session)
+        local output
+        if kind == "diagnostics" then
+            local root = require("helper.project").root(context.bufnr)
+            if not require("integrations.ai_context").verify_cli_project(root, session) then
+                return
+            end
+            local diagnostics = require("codecompanion.interactions.shared.editor_context.diagnostics")
+            output = diagnostics.new({ buffer_context = context }):cli_render()
+            if not output then
+                vim.notify("No diagnostics to send", vim.log.levels.INFO)
+            end
+        else
+            local module = require("integrations.ai_context." .. kind).new({ buffer_context = context })
+            output = module:cli_render(session)
+        end
         if output then
             session:send(prompt .. "\n\n" .. output.block, { submit = true })
         end
@@ -228,11 +241,9 @@ return {
             },
             {
                 "<leader>al",
-                function()
-                    selection_actions.run_selection_prompt("lsp")
-                end,
-                mode = "v",
-                desc = "CodeCompanion: Explain Selection Diagnostics",
+                selection_actions.explain_diagnostics,
+                mode = { "n", "v" },
+                desc = "CodeCompanion: Explain Diagnostics",
             },
             {
                 "<leader>at",
@@ -352,7 +363,7 @@ return {
             },
             {
                 "<leader>aD",
-                cli("#{diagnostics} Can you fix these?", { focus = false, submit = true }),
+                cli_with_output("diagnostics", "Fix these diagnostics."),
                 desc = "AI CLI: Fix Diagnostics",
             },
             {

@@ -190,13 +190,21 @@ local function ask_with_nui(context)
     input:mount()
 end
 
-local function selection_diagnostics(context)
+local function can_explain_diagnostics(context)
+    return context.is_visual
+        or (context.mode == "n" and #vim.diagnostic.get(context.bufnr, { lnum = context.start_line - 1 }) > 0)
+end
+
+local function diagnostics_prompt(context)
     local diagnostics =
         require("codecompanion.helpers.code").get_diagnostics(context.start_line, context.end_line, context.bufnr)
 
+    local source = context.code
+        or vim.api.nvim_buf_get_lines(context.bufnr, context.start_line - 1, context.end_line, false)[1]
+    local code = code_fence({ filetype = context.filetype, code = source })
+    local instruction = "Suggest a minimal fix in chat. Do not edit files or run commands.\n\n"
     if #diagnostics == 0 then
-        return "There are no LSP diagnostics in this selection. Review the code for likely issues anyway:\n\n"
-            .. code_fence(context)
+        return instruction .. "There are no diagnostics in this range. Review the code for likely issues:\n\n" .. code
     end
 
     local items = {}
@@ -213,10 +221,7 @@ local function selection_diagnostics(context)
         )
     end
 
-    return "Explain these LSP diagnostics and show focused fixes for the selected code:\n\n"
-        .. table.concat(items, "\n")
-        .. "\n\n"
-        .. code_fence(context)
+    return instruction .. "Explain these diagnostics for this code:\n\n" .. table.concat(items, "\n") .. "\n\n" .. code
 end
 
 local function staged_diff()
@@ -247,6 +252,15 @@ function M.run_selection_prompt(alias)
     if context then
         return resolve_prompt(alias, context)
     end
+end
+
+function M.explain_diagnostics()
+    local context = require("codecompanion.utils.context").get(0)
+    if not can_explain_diagnostics(context) then
+        vim.notify("No diagnostics on this line", vim.log.levels.INFO)
+        return
+    end
+    return resolve_prompt("lsp", context)
 end
 
 function M.run_skill_on_selection()
@@ -479,24 +493,23 @@ function M.prompt_library()
                 },
             },
         },
-        ["Explain selection diagnostics"] = {
+        ["Explain diagnostics"] = {
             interaction = "chat",
-            description = "Explain LSP diagnostics for the selected code",
+            description = "Explain diagnostics on the current line or selection",
+            condition = can_explain_diagnostics,
             opts = {
                 alias = "lsp",
                 auto_submit = true,
                 index = 30,
-                modes = { "v" },
+                modes = { "n", "v" },
                 stop_context_insertion = true,
             },
             prompts = {
                 {
-                    role = "system",
-                    content = "Explain diagnostics precisely and recommend minimal, safe fixes with code when useful.",
-                },
-                {
                     role = "user",
-                    content = selection_diagnostics,
+                    content = diagnostics_prompt,
+                    condition = can_explain_diagnostics,
+                    opts = { contains_code = true },
                 },
             },
         },

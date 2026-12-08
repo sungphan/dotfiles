@@ -154,7 +154,7 @@ if wk then
         { "<leader>aq", desc = "Ask Selected Code", icon = { icon = "󰚩", color = "purple" }, mode = "v" },
         { "<leader>ae", desc = "Explain Selected Code", icon = { icon = "󰋖", color = "cyan" }, mode = "v" },
         { "<leader>af", desc = "Fix Selected Code", icon = { icon = "󰁨", color = "orange" }, mode = "v" },
-        { "<leader>al", desc = "Explain Selected Diagnostics", icon = { icon = "󰒡", color = "orange" }, mode = "v" },
+        { "<leader>al", desc = "Explain Diagnostics", icon = { icon = "󰒡", color = "orange" }, mode = { "n", "v" } },
         { "<leader>at", desc = "Generate Selection Tests", icon = { icon = "󰙨", color = "green" }, mode = "v" },
         { "<leader>aR", desc = "Refactor Selection", icon = { icon = "󰑕", color = "purple" }, mode = "v" },
         { "<leader>ac", desc = "Add Review Comment", icon = { icon = "󰆈", color = "blue" }, mode = { "n", "v" } },

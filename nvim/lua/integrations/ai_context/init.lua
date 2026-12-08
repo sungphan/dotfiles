@@ -194,6 +194,18 @@ function M.latest_task(root)
     )
 end
 
+function M.verify_cli_project(root, session)
+    root = absolute_path(root)
+    if root and session and session.bufnr and vim.api.nvim_buf_is_valid(session.bufnr) then
+        local cwd = vim.api.nvim_buf_get_name(session.bufnr):match("^term://(.-)//%d+:")
+        if in_project(root, cwd) then
+            return true
+        end
+    end
+    vim.notify("Open a CLI agent in this project before sending its output.", vim.log.levels.WARN)
+    return false
+end
+
 ---Build a CodeCompanion editor-context module around a text producer.
 ---@param producer fun(root: string|nil): string|nil, string|nil
 ---@param label string Inline label used in CLI prompts
@@ -223,17 +235,14 @@ function M.module(producer, label, tag)
 
     function Module:cli_render(session)
         -- CodeCompanion's generic CLI context expansion does not pass the recipient.
-        if not session or not session.bufnr or not vim.api.nvim_buf_is_valid(session.bufnr) then
+        if not session then
             vim.notify("Use Space aX or Space aO to send output to a verified CLI agent.", vim.log.levels.WARN)
             return nil
         end
-        local root = absolute_path(self.root)
-        local cwd = vim.api.nvim_buf_get_name(session.bufnr):match("^term://(.-)//%d+:")
-        if not root or not in_project(root, cwd) then
-            vim.notify("Open a CLI agent in this project before sending its output.", vim.log.levels.WARN)
+        if not M.verify_cli_project(self.root, session) then
             return nil
         end
-        local text, reason = producer(root)
+        local text, reason = producer(absolute_path(self.root))
         if not text then
             vim.notify(reason, vim.log.levels.WARN)
             return nil

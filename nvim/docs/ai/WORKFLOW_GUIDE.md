@@ -82,6 +82,14 @@ Other skills (`codebase-exploration`, `test-driven-development`,
    cannot identify the receiving terminal.
 3. Review the agent's edits with `Space av` (Diffview), accept or revert hunks.
 
+## Fix a diagnostic
+
+Start with `Space ca` for an LSP quick fix or refactor. If the server has no
+suitable action or the cause is unclear, use `Space al` on the diagnostic line
+or select related code first. Review the proposed fix in chat. Use `Space aD`
+when you explicitly want the CLI agent to make the change. Neovim checks that
+the receiving terminal belongs to the current file's project before sending.
+
 ## Keymaps
 
 Existing mappings were kept; new ones are marked ★.
@@ -94,7 +102,9 @@ Existing mappings were kept; new ones are marked ★.
 | `Space aa`, `Space a?` | n | Action palette |
 | `Space aa` | v | Add selection to chat |
 | `Space am` | v | Selection menu (ask, explain, fix, tests, refactor, document, skill, send to CLI) |
-| `Space aq` `ae` `af` `al` `at` `aR` | v | Ask / explain / fix / diagnostics / tests / refactor selection |
+| `Space aq` `ae` `af` `at` `aR` | v | Ask / explain / fix / tests / refactor selection |
+| `Space ca` | n/v | Preview and choose an LSP Code Action |
+| `Space al` | n/v | Ask AI to explain diagnostics and suggest a fix in chat |
 | `Space aj` | n / v | Add skill to chat / run skill on selection (`/skill` in chat) |
 | `Space aw` | n | Feature workflow |
 | ★ `Space aW` | n | Pick workflow (feature, bug, refactor, review, docs) |

@@ -156,5 +156,30 @@ cli_prompt = nil
 results[work .. "/test_app.py::test_work"] = nil
 fix_tests()
 assert(not cli_prompt, "shortcut asked an agent to fix tests without matching results")
+local plugins = vim.env.SUNGP_TEST_PLUGIN_ROOT or (vim.fn.stdpath("data") .. "/lazy")
+vim.opt.rtp:prepend(plugins .. "/codecompanion.nvim")
+local fix_diagnostics = assert(vim.iter(keymaps):find(function(mapping)
+    return mapping[1] == "<leader>aD"
+end))[2]
+local namespace = vim.api.nvim_create_namespace("test-cli-diagnostics")
+vim.diagnostic.set(namespace, source, { { lnum = 0, col = 0, message = "WORK_DIAGNOSTIC" } })
+vim.api.nvim_buf_set_name(terminal, "term://" .. personal .. "//123:agent")
+fix_diagnostics()
+assert(not cli_prompt, "diagnostics were sent to another project's CLI")
+vim.api.nvim_buf_set_name(terminal, "term://" .. work .. "//123:agent")
+fix_diagnostics()
+assert(cli_prompt and cli_prompt:find("WORK_DIAGNOSTIC", 1, true), "same-project CLI missed the diagnostic")
+cli_prompt = nil
+local config = require("codecompanion.config")
+local can_send_code = config.can_send_code
+config.can_send_code = function()
+    return false
+end
+fix_diagnostics()
+assert(not cli_prompt, "shortcut ignored the editor-context privacy setting")
+config.can_send_code = can_send_code
+vim.diagnostic.reset(namespace, source)
+fix_diagnostics()
+assert(not cli_prompt, "shortcut submitted a prompt without diagnostics")
 vim.fn.delete(fixture, "rf")
 print("PASS chat context follows the source project and CLI context checks the agent's project")
