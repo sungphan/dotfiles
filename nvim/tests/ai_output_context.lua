@@ -181,5 +181,24 @@ config.can_send_code = can_send_code
 vim.diagnostic.reset(namespace, source)
 fix_diagnostics()
 assert(not cli_prompt, "shortcut submitted a prompt without diagnostics")
+local fix_terminal = assert(vim.iter(keymaps):find(function(mapping)
+    return mapping[1] == "<leader>aT"
+end))[2]
+local shell = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(shell, 0, -1, false, { "WORK_TERMINAL_OUTPUT" })
+fix_terminal()
+assert(not cli_prompt, "shortcut submitted without a source terminal")
+_G.codecompanion_last_terminal = shell
+vim.api.nvim_buf_set_name(shell, "term://" .. personal .. "//789:shell")
+fix_terminal()
+assert(not cli_prompt, "shortcut submitted another project's terminal output")
+vim.api.nvim_buf_set_name(shell, "term://" .. work .. "//789:shell")
+vim.api.nvim_buf_set_name(terminal, "term://" .. personal .. "//123:agent")
+fix_terminal()
+assert(not cli_prompt, "terminal output was sent to another project's CLI")
+vim.api.nvim_buf_set_name(terminal, "term://" .. work .. "//123:agent")
+fix_terminal()
+assert(cli_prompt and cli_prompt:find("WORK_TERMINAL_OUTPUT", 1, true), "same-project CLI missed terminal output")
+_G.codecompanion_last_terminal = nil
 vim.fn.delete(fixture, "rf")
 print("PASS chat context follows the source project and CLI context checks the agent's project")

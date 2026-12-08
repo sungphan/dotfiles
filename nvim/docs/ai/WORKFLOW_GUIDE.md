@@ -89,6 +89,8 @@ suitable action or the cause is unclear, use `Space al` on the diagnostic line
 or select related code first. Review the proposed fix in chat. Use `Space aD`
 when you explicitly want the CLI agent to make the change. Neovim checks that
 the receiving terminal belongs to the current file's project before sending.
+`Space aT` also checks that the terminal holding the output belongs to the
+same project.
 
 ## Keymaps
 

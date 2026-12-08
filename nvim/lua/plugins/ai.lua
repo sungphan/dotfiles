@@ -47,15 +47,21 @@ local function cli_with_output(kind, prompt)
             return
         end
         local output
-        if kind == "diagnostics" then
+        if kind == "diagnostics" or kind == "terminal" then
             local root = require("helper.project").root(context.bufnr)
-            if not require("integrations.ai_context").verify_cli_project(root, session) then
+            local ai_context = require("integrations.ai_context")
+            if not ai_context.verify_cli_project(root, session) then
                 return
             end
-            local diagnostics = require("codecompanion.interactions.shared.editor_context.diagnostics")
-            output = diagnostics.new({ buffer_context = context }):cli_render()
+            if kind == "terminal" and not ai_context.terminal_in_project(root, _G.codecompanion_last_terminal) then
+                vim.notify("Use a terminal in this project before sending its output.", vim.log.levels.WARN)
+                return
+            end
+            local editor_context = require("codecompanion.interactions.shared.editor_context." .. kind)
+            output = editor_context.new({ buffer_context = context }):cli_render()
             if not output then
-                vim.notify("No diagnostics to send", vim.log.levels.INFO)
+                local message = kind == "terminal" and "No terminal output to send" or "No diagnostics to send"
+                vim.notify(message, vim.log.levels.INFO)
             end
         else
             local module = require("integrations.ai_context." .. kind).new({ buffer_context = context })
@@ -368,7 +374,7 @@ return {
             },
             {
                 "<leader>aT",
-                cli("#{terminal} This is the latest terminal output. Can you fix it?", { focus = false, submit = true }),
+                cli_with_output("terminal", "Fix the problems shown in this terminal output."),
                 desc = "AI CLI: Fix Terminal Output",
             },
             {

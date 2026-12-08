@@ -194,13 +194,18 @@ function M.latest_task(root)
     )
 end
 
-function M.verify_cli_project(root, session)
+function M.terminal_in_project(root, bufnr)
     root = absolute_path(root)
-    if root and session and session.bufnr and vim.api.nvim_buf_is_valid(session.bufnr) then
-        local cwd = vim.api.nvim_buf_get_name(session.bufnr):match("^term://(.-)//%d+:")
-        if in_project(root, cwd) then
-            return true
-        end
+    if not root or not bufnr or bufnr <= 0 or not vim.api.nvim_buf_is_valid(bufnr) then
+        return false
+    end
+    local cwd = vim.api.nvim_buf_get_name(bufnr):match("^term://(.-)//%d+:")
+    return in_project(root, cwd)
+end
+
+function M.verify_cli_project(root, session)
+    if M.terminal_in_project(root, session and session.bufnr) then
+        return true
     end
     vim.notify("Open a CLI agent in this project before sending its output.", vim.log.levels.WARN)
     return false
