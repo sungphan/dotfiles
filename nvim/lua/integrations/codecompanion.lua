@@ -1,91 +1,59 @@
 local M = {}
 
--- CodeCompanion's ACP handler writes each streamed chunk directly to the chat
--- buffer. Avoid asking render-markdown to rebuild decorations for every chunk;
--- restore the rendered view as soon as the request finishes.
-local streaming_render_group = vim.api.nvim_create_augroup("SungpCodeCompanionStreaming", { clear = true })
+local markdown_group = vim.api.nvim_create_augroup("SungpCodeCompanionMarkdown", { clear = true })
+local pending_refresh = {}
 
-local function chat_bufnr_from_event(args)
-    local data = args.data
-    local bufnr = type(data) == "table" and data.bufnr or nil
-
+local function chat_renderer(bufnr)
     if
-        type(bufnr) ~= "number"
-        or data.interaction ~= "chat"
+        not package.loaded["render-markdown"]
+        or type(bufnr) ~= "number"
         or not vim.api.nvim_buf_is_valid(bufnr)
         or vim.bo[bufnr].filetype ~= "codecompanion"
     then
         return nil
     end
-
-    return bufnr
+    local manager = require("render-markdown.core.manager")
+    if manager.attached(bufnr) and require("render-markdown.state").get(bufnr).enabled then
+        return manager
+    end
 end
 
-local function markdown_renderer_for(bufnr, allow_disabled)
-    -- Do not load render-markdown just for a chat request. If it is active for
-    -- this buffer, however, it is the most expensive part of token streaming.
-    if not package.loaded["render-markdown"] then
-        return nil
+local function refresh_chat_markdown(bufnr)
+    local manager = chat_renderer(bufnr)
+    if manager then
+        manager.set_buf(bufnr, true)
     end
-
-    local ok, manager = pcall(require, "render-markdown.core.manager")
-    if not ok or not manager.attached(bufnr) then
-        return nil
-    end
-
-    local renderer = require("render-markdown")
-    local state = require("render-markdown.state")
-    if not allow_disabled and not state.get(bufnr).enabled then
-        return nil
-    end
-
-    return renderer
 end
 
-local function disable_markdown_while_streaming(args)
-    local bufnr = chat_bufnr_from_event(args)
-    if not bufnr or vim.b[bufnr].codecompanion_markdown_suspended then
-        return
-    end
-
-    local renderer = markdown_renderer_for(bufnr)
-    if not renderer then
-        return
-    end
-
-    vim.b[bufnr].codecompanion_markdown_suspended = true
-    vim.api.nvim_buf_call(bufnr, function()
-        renderer.buf_disable()
-    end)
-end
-
-local function restore_markdown_after_streaming(args)
-    local bufnr = chat_bufnr_from_event(args)
-    if not bufnr or not vim.b[bufnr].codecompanion_markdown_suspended then
-        return
-    end
-
-    vim.b[bufnr].codecompanion_markdown_suspended = nil
-    local renderer = markdown_renderer_for(bufnr, true)
-    if not renderer then
-        return
-    end
-
-    vim.api.nvim_buf_call(bufnr, function()
-        renderer.buf_enable()
-    end)
-end
-
-vim.api.nvim_create_autocmd("User", {
-    group = streaming_render_group,
-    pattern = "CodeCompanionRequestStreaming",
-    callback = disable_markdown_while_streaming,
+vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
+    group = markdown_group,
+    callback = function(args)
+        local bufnr = args.buf
+        if pending_refresh[bufnr] or not chat_renderer(bufnr) then
+            return
+        end
+        -- A continuous stream can keep resetting the renderer's own debounce timer.
+        local refresh = {}
+        pending_refresh[bufnr] = refresh
+        vim.defer_fn(function()
+            if pending_refresh[bufnr] == refresh then
+                pending_refresh[bufnr] = nil
+                refresh_chat_markdown(bufnr)
+            end
+        end, 100)
+    end,
 })
 
 vim.api.nvim_create_autocmd("User", {
-    group = streaming_render_group,
-    pattern = "CodeCompanionRequestFinished",
-    callback = restore_markdown_after_streaming,
+    group = markdown_group,
+    pattern = "CodeCompanionChatDone",
+    callback = function(args)
+        local bufnr = args.data and args.data.bufnr
+        if type(bufnr) == "number" then
+            pending_refresh[bufnr] = nil
+            refresh_chat_markdown(bufnr)
+        end
+    end,
 })
 
 local function code_fence(context)
