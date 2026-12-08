@@ -16,7 +16,7 @@ selection-background = f9e2af
 selection-foreground = 1e1e2e
 
 # ── Window ─────────────────────────────────────────────────────────────────
-background-opacity = 0.85
+background-opacity = 0.87
 background-blur = 20
 # tmux provides windows and panes.
 macos-titlebar-style = hidden
