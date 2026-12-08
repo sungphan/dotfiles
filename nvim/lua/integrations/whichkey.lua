@@ -122,6 +122,9 @@ if wk then
         { "<leader>fr", desc = "Search and Replace", icon = { icon = "󰛔", color = "orange" }, mode = { "n", "x" } },
         { "<leader>fy", desc = "Yank History", icon = { icon = "󰅍", color = "purple" } },
         { "<leader>u", group = "UI / Performance", icon = { icon = "󰒓", color = "cyan" } },
+        { "<leader>ui", desc = "Toggle Indent Guides" },
+        { "<leader>uc", desc = "Toggle Chunk Highlight" },
+        { "<leader>uI", desc = "Toggle Indent Guides and Chunk Highlight" },
 
         { "<leader>g", group = "Git", icon = { icon = "󰊢", color = "orange" } },
         { "<leader>gD", desc = "Close Diff View", icon = { icon = "󰅖", color = "red" } },

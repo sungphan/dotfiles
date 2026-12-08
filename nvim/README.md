@@ -208,7 +208,7 @@ VS Code, Dracula and Solarized Osaka.
 
 UI pieces: Snacks dashboard and notifier, Noice command line, Lualine (Git
 branch/diff from Gitsigns, LSP progress, active servers, Python venv),
-Bufferline, Dropbar breadcrumbs, hlchunk block outlines and indent guides,
+Bufferline, Dropbar breadcrumbs, hlchunk block outlines and indent-blankline guides,
 render-markdown, nvim-ufo folds.
 
 ## Keymaps
@@ -420,7 +420,8 @@ only ignores untracked files, so check the staged diff before committing.
 | Key | Action |
 | --- | --- |
 | `Space ut` / `Space uT` | Theme / transparent background (both remembered) |
-| `Space ui` / `Space uc` | Indent guides / block outline |
+| `Space ui` / `Space uc` | Toggle indent guides / block outline |
+| `Space uI` | Turn both off if either is on, otherwise turn both on |
 | `Space ub` | Breadcrumbs |
 | `Space uw` | Wrap |
 | `Space uh` / `Space un` | Notification history / dismiss |
@@ -532,7 +533,7 @@ type-checking level per project in `pyproject.toml`
 | Area | Plugins |
 | --- | --- |
 | Core | lazy.nvim, snacks.nvim, mini.nvim (ai, splitjoin, move, bracketed), plenary, nui |
-| UI | 14 themes, lualine, bufferline, noice, which-key, dropbar, hlchunk, render-markdown, nvim-web-devicons |
+| UI | 14 themes, lualine, bufferline, noice, which-key, dropbar, hlchunk, indent-blankline, render-markdown, nvim-web-devicons |
 | Search / files | fzf-lua, grug-far, neo-tree, oil, grapple, quicker, smart-splits (+ tmux backend) |
 | Editing | flash, nvim-surround, multicursor.nvim, nvim-autopairs, ts-comments, nvim-ts-autotag, dial, yanky, nvim-ufo, inc-rename |
 | Code | nvim-treesitter (main) + textobjects, nvim-lspconfig, mason (+ lspconfig, tool-installer, nvim-dap), blink.cmp, friendly-snippets, conform, nvim-lint, lazydev, SchemaStore, tiny-code-action, trouble, todo-comments |

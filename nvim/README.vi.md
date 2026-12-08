@@ -190,7 +190,7 @@ Dracula và Solarized Osaka.
 
 Thành phần giao diện: dashboard và thông báo Snacks, dòng lệnh Noice, Lualine
 (nhánh Git/diff lấy từ Gitsigns, tiến trình LSP, server đang chạy, venv
-Python), Bufferline, breadcrumb Dropbar, viền khối và đường thụt lề hlchunk,
+Python), Bufferline, breadcrumb Dropbar, viền khối hlchunk và đường thụt lề indent-blankline,
 render-markdown, gập code nvim-ufo.
 
 ## Phím tắt
@@ -386,7 +386,8 @@ File được format khi lưu (Java format ngay sau khi lưu để lưu vẫn nh
 | Phím | Chức năng |
 | --- | --- |
 | `Space ut` / `Space uT` | Theme / nền trong suốt (đều được ghi nhớ) |
-| `Space ui` / `Space uc` | Đường thụt lề / viền khối |
+| `Space ui` / `Space uc` | Bật/tắt đường thụt lề / viền khối |
+| `Space uI` | Tắt cả hai nếu một trong hai đang bật, bật cả hai nếu đang tắt |
 | `Space ub` | Breadcrumb |
 | `Space uw` | Xuống dòng tự động |
 | `Space uh` / `Space un` | Lịch sử thông báo / ẩn thông báo |
@@ -496,7 +497,7 @@ Python tự dùng `.venv` của dự án; chỉnh mức kiểm tra kiểu cho t�
 | Mảng | Plugin |
 | --- | --- |
 | Lõi | lazy.nvim, snacks.nvim, mini.nvim (ai, splitjoin, move, bracketed), plenary, nui |
-| Giao diện | 14 theme, lualine, bufferline, noice, which-key, dropbar, hlchunk, render-markdown, nvim-web-devicons |
+| Giao diện | 14 theme, lualine, bufferline, noice, which-key, dropbar, hlchunk, indent-blankline, render-markdown, nvim-web-devicons |
 | Tìm kiếm / file | fzf-lua, grug-far, neo-tree, oil, grapple, quicker, smart-splits (+ backend tmux) |
 | Chỉnh sửa | flash, nvim-surround, multicursor.nvim, nvim-autopairs, ts-comments, nvim-ts-autotag, dial, yanky, nvim-ufo, inc-rename |
 | Code | nvim-treesitter (main) + textobjects, nvim-lspconfig, mason (+ lspconfig, tool-installer, nvim-dap), blink.cmp, friendly-snippets, conform, nvim-lint, lazydev, SchemaStore, tiny-code-action, trouble, todo-comments |

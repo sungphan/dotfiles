@@ -1,5 +1,14 @@
 local defer_after_vimenter = require("helper.utils").defer_plugin_after_vimenter
 
+local function chunk_enabled()
+    local ok, events = pcall(vim.api.nvim_get_autocmds, { group = "hlchunk_chunk" })
+    return ok and #events > 0
+end
+
+local function set_chunk(enabled)
+    vim.cmd(enabled and "EnableHLChunk" or "DisableHLChunk")
+end
+
 return {
     {
         "nvim-tree/nvim-web-devicons",
@@ -227,6 +236,7 @@ return {
     },
     {
         "shellRaining/hlchunk.nvim",
+        dependencies = { "lukas-reineke/indent-blankline.nvim" },
         lazy = true,
         init = not vim.g.sungp_low_spec and defer_after_vimenter("hlchunk.nvim", 360) or nil,
         keys = {
@@ -234,22 +244,30 @@ return {
             {
                 "<leader>ui",
                 function()
-                    local group = "hlchunk_indent"
-                    local ok, events = pcall(vim.api.nvim_get_autocmds, { group = group })
-                    local enabled = ok and #events > 0
-                    vim.cmd(enabled and "DisableHLIndent" or "EnableHLIndent")
+                    local enabled = require("ibl.config").config.enabled
+                    require("ibl").update({ enabled = not enabled })
                 end,
                 desc = "UI: Toggle Indent Guides",
             },
             {
                 "<leader>uc",
                 function()
-                    local group = "hlchunk_chunk"
-                    local ok, events = pcall(vim.api.nvim_get_autocmds, { group = group })
-                    local enabled = ok and #events > 0
-                    vim.cmd(enabled and "DisableHLChunk" or "EnableHLChunk")
+                    set_chunk(not chunk_enabled())
                 end,
                 desc = "UI: Toggle Chunk Highlight",
+            },
+            {
+                "<leader>uI",
+                function()
+                    local indent_enabled = require("ibl.config").config.enabled
+                    local chunk = chunk_enabled()
+                    local enabled = not (indent_enabled or chunk)
+                    require("ibl").update({ enabled = enabled })
+                    if chunk ~= enabled then
+                        set_chunk(enabled)
+                    end
+                end,
+                desc = "UI: Toggle Indent Guides and Chunk Highlight",
             },
         },
         config = function()

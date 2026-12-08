@@ -150,7 +150,13 @@ local ok, err = xpcall(function()
     end)
 
     local plugin_root = vim.env.SUNGP_TEST_PLUGIN_ROOT or (vim.fn.stdpath("data") .. "/lazy")
-    for _, plugin in ipairs({ "snacks.nvim", "hlchunk.nvim", "dropbar.nvim", "nvim-web-devicons" }) do
+    for _, plugin in ipairs({
+        "snacks.nvim",
+        "hlchunk.nvim",
+        "indent-blankline.nvim",
+        "dropbar.nvim",
+        "nvim-web-devicons",
+    }) do
         local path = plugin_root .. "/" .. plugin
         assert(vim.fn.isdirectory(path) == 1, "Install locked plugins first: " .. path)
         vim.opt.runtimepath:append(path)
@@ -167,15 +173,12 @@ local ok, err = xpcall(function()
     vim.loader.enable()
     require("integrations.hlchunk")
     hlchunk.setup = setup
-    check("all hlchunk modules, Treesitter and chunk textobject", function()
-        for _, name in ipairs({ "chunk", "indent" }) do
-            assert(hlchunk_opts[name].enable, name)
-            assert(hlchunk_opts[name].exclude_filetypes.bigfile, name .. " must exclude big files")
-            assert(#vim.api.nvim_get_autocmds({ group = "hlchunk_" .. name }) > 0, name .. " did not enable")
-        end
-        assert(hlchunk_opts.chunk.use_treesitter)
-        assert(not hlchunk_opts.indent.use_treesitter)
-        assert(#vim.api.nvim_get_autocmds({ group = "hlchunk_blank" }) > 0)
+    check("hlchunk guides, Treesitter and chunk textobject", function()
+        assert(hlchunk_opts.chunk.enable and hlchunk_opts.chunk.use_treesitter)
+        assert(hlchunk_opts.chunk.exclude_filetypes.bigfile)
+        assert(not hlchunk_opts.indent.enable)
+        assert(#vim.api.nvim_get_autocmds({ group = "hlchunk_chunk" }) > 0)
+        assert(not require("ibl.config").get_config(0).scope.enabled)
         assert(#vim.api.nvim_get_autocmds({ group = "hlchunk_line_num" }) > 0, "line numbers did not enable")
         assert(hlchunk_opts.chunk.delay == 0, "unstable animation must remain disabled")
         assert(vim.fn.maparg("iH", "o", false, true).callback)
@@ -200,7 +203,7 @@ local ok, err = xpcall(function()
         vim.cmd("normal! \27")
     end)
 
-    check("hlchunk renders guides and reuses unchanged line-number marks", function()
+    check("ibl renders guides and hlchunk reuses unchanged line-number marks", function()
         local buf = buffer(fixture .. "/guides.py", {
             "def example():",
             "    value = 1",
@@ -220,12 +223,7 @@ local ok, err = xpcall(function()
         local function marks(name)
             return vim.api.nvim_buf_get_extmarks(buf, namespaces[name], 0, -1, {})
         end
-        assert(#marks("indent") > 0, "indent guides did not render")
-        local blanks = marks("blank")
-        assert(#blanks > 0, "blank guides did not render")
-        for _, mark in ipairs(blanks) do
-            assert(vim.api.nvim_buf_get_lines(buf, mark[2], mark[2] + 1, false)[1]:match("^%s*$"))
-        end
+        assert(#marks("indent_blankline") > 0, "indent guides did not render")
         local function move(row)
             vim.api.nvim_win_set_cursor(0, { row, 4 })
             vim.api.nvim_exec_autocmds("CursorMoved", { buffer = buf, group = "hlchunk_line_num" })
@@ -247,7 +245,7 @@ local ok, err = xpcall(function()
         equal(marks("line_num"), {})
     end)
 
-    check("hlchunk scroll caches stay separate and bigfile clears every module", function()
+    check("ibl guides survive scroll and bigfile clears decorations", function()
         require("config.autocmds")
         local lines = { "def example():" }
         for i = 2, 300 do
@@ -271,21 +269,19 @@ local ok, err = xpcall(function()
         local function scroll(row)
             vim.api.nvim_win_set_cursor(0, { row, 4 })
             vim.cmd("normal! zt")
-            vim.api.nvim_exec_autocmds("User", { pattern = "WinScrolledY" })
+            require("ibl").refresh(buf)
             vim.wait(250)
-            assert(#marks("indent", row - 1) == 1, "indent missing or duplicated after scroll")
-            assert(#marks("blank", row) == 1, "blank missing or duplicated after scroll")
+            assert(#marks("indent_blankline", row - 1) == 1, "indent missing or duplicated after scroll")
         end
         scroll(180)
         scroll(40)
         scroll(180)
-        vim.cmd("DisableHLIndent")
-        equal(marks("indent"), {})
-        assert(#marks("blank", 180) == 1, "indent toggle cleared blank guides")
-        vim.cmd("EnableHLIndent")
+        require("ibl").update({ enabled = false })
+        equal(marks("indent_blankline"), {})
+        require("ibl").update({ enabled = true })
         vim.api.nvim_exec_autocmds("BufWinEnter", { buffer = buf })
         vim.wait(250)
-        assert(#marks("indent", 179) == 1 and #marks("blank", 180) == 1)
+        assert(#marks("indent_blankline", 179) == 1)
         -- Include all namespaces so cleanup is tested even without a parser.
         for _, name in ipairs({ "chunk", "line_num" }) do
             vim.api.nvim_buf_set_extmark(buf, namespaces[name], 0, 0, {})
@@ -296,7 +292,7 @@ local ok, err = xpcall(function()
             return vim.b[buf].bigfile == true
         end))
         vim.wait(250)
-        for _, name in ipairs({ "chunk", "indent", "blank", "line_num" }) do
+        for _, name in ipairs({ "chunk", "indent_blankline", "line_num" }) do
             equal(marks(name), {})
         end
         buffer(fixture .. "/after-scroll.lua", { "local value = 1" })
@@ -311,13 +307,42 @@ local ok, err = xpcall(function()
                 end
             end
         end
-        for _, lhs in ipairs({ "ui", "uc" }) do
-            local action = key(ui, "shellRaining/hlchunk.nvim", "<leader>" .. lhs)
-            action()
-            action()
-            action()
-            action()
+        local function toggle(lhs)
+            key(ui, "shellRaining/hlchunk.nvim", "<leader>" .. lhs)()
         end
+        local ibl_config = require("ibl.config")
+        local function guides(indent, chunk)
+            equal(ibl_config.config.enabled, indent)
+            local ok, events = pcall(vim.api.nvim_get_autocmds, { group = "hlchunk_chunk" })
+            equal(ok and #events > 0, chunk)
+        end
+        guides(true, true)
+        toggle("ui")
+        guides(false, true)
+        toggle("uI")
+        guides(false, false)
+        toggle("uI")
+        guides(true, true)
+        toggle("uc")
+        guides(true, false)
+        toggle("uI")
+        guides(false, false)
+        toggle("uI")
+        guides(true, true)
+        local ibl = require("ibl")
+        ibl.setup_buffer(0, { enabled = false })
+        toggle("ui")
+        guides(false, true)
+        toggle("ui")
+        guides(true, true)
+        toggle("uc")
+        guides(true, false)
+        toggle("uI")
+        guides(false, false)
+        toggle("uI")
+        guides(true, true)
+        equal(ibl_config.get_config(0).enabled, false)
+        ibl.setup_buffer(0, {})
         for _, lhs in ipairs({ "uw", "ud", "uf", "uF" }) do
             local action = key(ui, "folke/snacks.nvim", "<leader>" .. lhs)
             action()
