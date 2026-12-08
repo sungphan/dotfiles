@@ -372,14 +372,27 @@ end
 ---Write a Conventional Commit message for the staged diff. <CR> in the float
 ---puts it into this repository's editable commit buffer if open, otherwise copies it.
 function M.commit_message()
-    local root = project_root()
-    local commit_path = vim.system({ "git", "rev-parse", "--path-format=absolute", "--git-path", "COMMIT_EDITMSG" }, {
-        cwd = root,
+    local filetype = vim.bo.filetype
+    local commit_buffer = filetype == "gitcommit" or filetype == "NeogitCommitMessage"
+    local repository = vim.system({ "git", "rev-parse", "--show-toplevel" }, {
+        cwd = commit_buffer and vim.fn.getcwd() or require("helper.project").directory(),
         text = true,
     }):wait(1500)
-    local target = commit_path.code == 0 and vim.uv.fs_realpath(vim.trim(commit_path.stdout or "")) or nil
-    local diff = { "git", "diff", "--no-ext-diff", "--staged" }
+    if repository.code ~= 0 then
+        vim.notify("Open a file in a Git working tree before generating a commit message", vim.log.levels.WARN)
+        return
+    end
+    local root = repository.stdout:gsub("\n$", "")
     local system_opts = { cwd = root, text = true }
+    local commit_path =
+        vim.system({ "git", "rev-parse", "--path-format=absolute", "--git-path", "COMMIT_EDITMSG" }, system_opts)
+            :wait(1500)
+    local target = commit_path.code == 0 and vim.uv.fs_realpath((commit_path.stdout:gsub("\n$", ""))) or nil
+    if commit_buffer and (not target or vim.uv.fs_realpath(vim.api.nvim_buf_get_name(0)) ~= target) then
+        vim.notify("The commit buffer does not belong to the current Git working tree", vim.log.levels.WARN)
+        return
+    end
+    local diff = { "git", "diff", "--no-ext-diff", "--no-relative", "--staged" }
     local function draft(result, summary)
         vim.schedule(function()
             if result.code ~= 0 then

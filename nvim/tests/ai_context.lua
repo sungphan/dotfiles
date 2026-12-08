@@ -60,26 +60,47 @@ local commit_win = vim.api.nvim_get_current_win()
 vim.api.nvim_win_set_buf(commit_win, commit_a)
 vim.cmd.wincmd("p")
 local accept, copied, prompt
+local draft_cwd
 quick.run = function(text, opts)
     prompt = text
+    draft_cwd = opts.cwd
     accept = opts.on_accept
 end
 vim.fn.setreg = function(_, value)
     copied = value
 end
 local staged_diff = "staged diff"
+local diff_calls = 0
 vim.system = function(cmd, opts, callback)
     if cmd[2] == "rev-parse" then
         return system(cmd, opts, callback)
     end
+    diff_calls = diff_calls + 1
     callback({ code = 0, stdout = vim.tbl_contains(cmd, "--stat=100,70,50") and "file statistics" or staged_diff })
     return {}
 end
+local notify = vim.notify
+local notice
+vim.notify = function(message)
+    notice = message
+end
+local bare = fixture .. "/bare.git"
+assert(system({ "git", "init", "--bare", "-q", bare }):wait(5000).code == 0)
+for _, path in ipairs({ fixture .. "/outside.lua", bare .. "/config" }) do
+    notice = nil
+    vim.api.nvim_buf_set_name(source, path)
+    quick.commit_message()
+    assert(diff_calls == 0 and not accept and notice and notice:find("Git working tree", 1, true), path)
+end
+vim.fn.mkdir(b .. "/src")
+vim.api.nvim_buf_set_name(source, b .. "/src/source.lua")
+vim.notify = notify
 quick.commit_message()
 assert(vim.wait(1000, function()
     return accept ~= nil
 end))
 assert(prompt:find(staged_diff, 1, true), "small staged patch was omitted")
+assert(draft_cwd == b, "commit draft did not start from the working-tree root")
 accept("message for B")
 assert(copied == "message for B", "unmatched message not copied")
 assert(vim.api.nvim_buf_get_lines(commit_a, 0, 1, false)[1] == "draft", "another repo's draft changed")
@@ -94,6 +115,16 @@ assert(vim.api.nvim_buf_get_lines(commit_b, 0, 1, false)[1] == "draft", "unedita
 vim.bo[commit_b].modifiable = true
 accept("message for B")
 assert(vim.api.nvim_buf_get_lines(commit_b, 0, 1, false)[1] == "message for B", "matching commit buffer skipped")
+vim.notify = function(message)
+    notice = message
+end
+vim.cmd.lcd({ args = { a } })
+local calls_before = diff_calls
+notice = nil
+quick.commit_message()
+assert(diff_calls == calls_before and notice, "mismatched commit buffer read another repo's diff")
+vim.notify = notify
+vim.cmd.lcd({ args = { b } })
 prompt = nil
 staged_diff = ("large patch line\n"):rep(2000)
 quick.commit_message()
@@ -102,6 +133,7 @@ assert(vim.wait(1000, function()
 end))
 assert(prompt:find("file statistics", 1, true), "large staged patch did not use file statistics")
 assert(not prompt:find("large patch line", 1, true), "large staged patch leaked into the prompt")
+assert(draft_cwd == b, "commit editor did not use its working tree")
 vim.system, quick.backend, quick.run = system, backend, run
 vim.fn.setreg = setreg
 vim.api.nvim_win_close(commit_win, true)
