@@ -2,6 +2,7 @@ local M = {}
 local resuming = setmetatable({}, { __mode = "k" })
 local listing_cwds = setmetatable({}, { __mode = "k" })
 local starting = setmetatable({}, { __mode = "k" })
+local managed_exit = { codex = true, claude_code = true, claude_personal = true }
 
 local function draft_lines(chat)
     local input = chat.prompt.input
@@ -140,7 +141,7 @@ function M.setup()
     end
 
     connection.start_agent_process = function(self)
-        if self.adapter.name == "codex" and self._state.handle then
+        if managed_exit[self.adapter.name] and self._state.handle then
             return false
         end
         local root = project.chat_root(self.chat)
@@ -157,22 +158,22 @@ function M.setup()
         if not ok then
             error(started, 0)
         end
-        if started and self.adapter.name == "codex" then
+        if started and managed_exit[self.adapter.name] then
             starting[self] = self._state.handle
         end
         return started
     end
 
     connection.handle_process_exit = function(self, code, signal)
-        if self.adapter.name == "codex" then
-            starting[self] = nil
+        starting[self] = nil
+        if managed_exit[self.adapter.name] then
             self._state.handle = nil
         end
         return handle_process_exit(self, code, signal)
     end
 
     connection.disconnect = function(self)
-        if self.adapter.name == "codex" then
+        if managed_exit[self.adapter.name] then
             local process = self._state.handle
             if not process or process:is_closing() then
                 return
@@ -192,15 +193,17 @@ function M.setup()
                 opts = vim.tbl_extend("force", opts, { params = vim.tbl_extend("force", opts.params, { cwd = cwd }) })
             end
         end
-        if self.adapter.name ~= "codex" then
+        local name = self.adapter.name
+        if not managed_exit[name] then
             return send_rpc_request(self, opts)
         end
         local connecting = method == methods.INITIALIZE or method == methods.AUTHENTICATE
         -- A failed resume must reach the existing error handler instead of opening a new session.
-        if method == methods.SESSION_NEW and self._loading_session then
+        if name == "codex" and method == methods.SESSION_NEW and self._loading_session then
             return nil
         end
-        if not opts.timeout and (connecting or method == methods.SESSION_NEW or method == methods.SESSION_LOAD) then
+        local opening_codex = name == "codex" and (method == methods.SESSION_NEW or method == methods.SESSION_LOAD)
+        if not opts.timeout and (connecting or opening_codex) then
             -- CodeCompanion only arms the asynchronous timer for an explicit timeout.
             opts = vim.tbl_extend("keep", opts, { timeout = 60000 })
         end
@@ -223,7 +226,7 @@ function M.setup()
 
     connection.can_close_session = function(self)
         -- At editor shutdown CodeCompanion otherwise polls synchronously before sending SIGTERM.
-        if self.adapter.name == "codex" and type(vim.v.exiting) == "number" then
+        if type(vim.v.exiting) == "number" and managed_exit[self.adapter.name] then
             return false
         end
         return can_close_session(self)

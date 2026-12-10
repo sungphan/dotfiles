@@ -15,8 +15,18 @@ vim.notify = function(message, level, opts)
     end
     return notify(message, level, opts)
 end
-local lock_lines = vim.fn.readfile(root .. "/lazy-lock.json")
-local toolchain_temp
+local lockfile = root .. "/lazy-lock.json"
+local lock_lines = vim.fn.readfile(lockfile)
+local temporary_files = {}
+local lock_restored
+local function stage_file(path, lines)
+    local fd, temporary = vim.uv.fs_mkstemp(path .. ".XXXXXX")
+    assert(fd, temporary)
+    temporary_files[#temporary_files + 1] = temporary
+    assert(vim.uv.fs_close(fd))
+    assert(vim.fn.writefile(lines, temporary) == 0)
+    return temporary
+end
 local ok, err = xpcall(function()
     assert(vim.fn.has("nvim-0.12") == 1, "Neovim 0.12+ is required")
     local java = assert(vim.env.SUNGP_INSTALL_JAVA_HOME, "Run bin/install.sh or bin/install.ps1 first")
@@ -168,19 +178,24 @@ local ok, err = xpcall(function()
     local report = vim.fn.stdpath("data") .. "/nvim-config/install-report.json"
     vim.fn.mkdir(vim.fn.fnamemodify(report, ":h"), "p")
     local toolchain = root .. "/lua/config/toolchain.lua"
-    local fd, path_or_error = vim.uv.fs_mkstemp(toolchain .. ".XXXXXX")
-    assert(fd, path_or_error)
-    toolchain_temp = path_or_error
-    assert(vim.uv.fs_close(fd))
-    assert(vim.fn.writefile(lines, toolchain_temp) == 0)
-    assert(vim.fn.writefile({ vim.json.encode(receipt) }, report) == 0)
+    local toolchain_temp = stage_file(toolchain, lines)
+    local report_temp = stage_file(report, { vim.json.encode(receipt) })
+    assert(vim.fn.writefile(lock_lines, lockfile) == 0)
+    lock_restored = true
     assert(vim.uv.fs_rename(toolchain_temp, toolchain))
-    print("Installation verified. Report: " .. report)
+    local published, report_error = vim.uv.fs_rename(report_temp, report)
+    if published then
+        print("Installation verified. Report: " .. report)
+    else
+        io.stderr:write("Installation verified, but could not publish the report: " .. tostring(report_error) .. "\n")
+    end
 end, debug.traceback)
-if toolchain_temp then
-    vim.uv.fs_unlink(toolchain_temp)
+for _, temporary in ipairs(temporary_files) do
+    vim.uv.fs_unlink(temporary)
 end
-vim.fn.writefile(lock_lines, root .. "/lazy-lock.json")
+if not lock_restored then
+    vim.fn.writefile(lock_lines, lockfile)
+end
 if not ok then
     io.stderr:write(tostring(err) .. "\n")
     vim.cmd.cquit(1)

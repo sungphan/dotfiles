@@ -150,6 +150,17 @@ assert(loadfile(fixture .. "/lua/config/toolchain.lua"), "generated Lua is inval
 execute(true)
 assert(installs == #names, "rerun reinstalled existing Mason packages")
 local installed_toolchain = vim.fn.readfile(toolchain)
+local rename = vim.uv.fs_rename
+vim.uv.fs_rename = function(from, to)
+    if to == toolchain then
+        return nil, "simulated toolchain publication failure"
+    end
+    return rename(from, to)
+end
+execute(false)
+vim.uv.fs_rename = rename
+assert(table.concat(errors):find("simulated toolchain publication failure", 1, true))
+assert(vim.deep_equal(vim.fn.readfile(toolchain), installed_toolchain))
 local original_java = vim.env.SUNGP_INSTALL_JAVA_HOME
 vim.env.SUNGP_INSTALL_JAVA_HOME = fixture .. "/other-jdk"
 bad_package, states.debugpy = "debugpy", false
