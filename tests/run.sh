@@ -153,6 +153,7 @@ check_tmux() (
 check "shell syntax" shell_syntax
 check "skills" python3 "$repo/tests/skills.py"
 check "git hooks" python3 "$repo/tests/git_hooks.py"
+check "Neovim installer" python3 "$repo/nvim/tests/installer.py"
 if command -v stow >/dev/null 2>&1; then
     check "bootstrap" check_bootstrap
 fi

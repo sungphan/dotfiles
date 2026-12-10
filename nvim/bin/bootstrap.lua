@@ -16,6 +16,7 @@ vim.notify = function(message, level, opts)
     return notify(message, level, opts)
 end
 local lock_lines = vim.fn.readfile(root .. "/lazy-lock.json")
+local toolchain_temp
 local ok, err = xpcall(function()
     assert(vim.fn.has("nvim-0.12") == 1, "Neovim 0.12+ is required")
     local java = assert(vim.env.SUNGP_INSTALL_JAVA_HOME, "Run bin/install.sh or bin/install.ps1 first")
@@ -34,7 +35,9 @@ local ok, err = xpcall(function()
         vim.uv.fs_realpath(root) == vim.uv.fs_realpath(vim.fn.stdpath("config")),
         "Installer config directory does not match stdpath(config)"
     )
-    vim.fn.writefile(vim.split(table.concat(lines, "\n"), "\n", { plain = true }), root .. "/lua/config/toolchain.lua")
+    -- Use the new toolchain during setup without replacing the previous config yet.
+    assert(loadstring(table.concat(lines, "\n"), "@installer toolchain"))()
+    package.loaded["config.toolchain"] = true
     -- The installer waits for parsers explicitly instead of starting background jobs.
     package.loaded["integrations.treesitter"] = {}
     vim.o.loadplugins = true
@@ -164,9 +167,19 @@ local ok, err = xpcall(function()
     end
     local report = vim.fn.stdpath("data") .. "/nvim-config/install-report.json"
     vim.fn.mkdir(vim.fn.fnamemodify(report, ":h"), "p")
-    vim.fn.writefile({ vim.json.encode(receipt) }, report)
+    local toolchain = root .. "/lua/config/toolchain.lua"
+    local fd, path_or_error = vim.uv.fs_mkstemp(toolchain .. ".XXXXXX")
+    assert(fd, path_or_error)
+    toolchain_temp = path_or_error
+    assert(vim.uv.fs_close(fd))
+    assert(vim.fn.writefile(lines, toolchain_temp) == 0)
+    assert(vim.fn.writefile({ vim.json.encode(receipt) }, report) == 0)
+    assert(vim.uv.fs_rename(toolchain_temp, toolchain))
     print("Installation verified. Report: " .. report)
 end, debug.traceback)
+if toolchain_temp then
+    vim.uv.fs_unlink(toolchain_temp)
+end
 vim.fn.writefile(lock_lines, root .. "/lazy-lock.json")
 if not ok then
     io.stderr:write(tostring(err) .. "\n")

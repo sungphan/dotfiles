@@ -138,17 +138,25 @@ local function execute(expected)
     assert(table.concat(vim.fn.readfile(fixture .. "/lazy-lock.json")):find('"locked"', 1, true), "lockfile changed")
 end
 arg[1] = "--plugins"
+local toolchain = fixture .. "/lua/config/toolchain.lua"
+vim.fn.writefile({ "-- previous toolchain" }, toolchain)
 assert(pcall(dofile, fixture .. "/bin/bootstrap.lua"))
 assert(installs == 0 and vim.fn.filereadable(report) == 0, "plugin phase ran runtime installers")
+assert(vim.fn.readfile(toolchain)[1] == "-- previous toolchain", "plugin phase replaced the active toolchain")
 arg[1] = nil
 execute(true)
 assert(installs == #names)
 assert(loadfile(fixture .. "/lua/config/toolchain.lua"), "generated Lua is invalid")
 execute(true)
 assert(installs == #names, "rerun reinstalled existing Mason packages")
+local installed_toolchain = vim.fn.readfile(toolchain)
+local original_java = vim.env.SUNGP_INSTALL_JAVA_HOME
+vim.env.SUNGP_INSTALL_JAVA_HOME = fixture .. "/other-jdk"
 bad_package, states.debugpy = "debugpy", false
 execute(false)
 assert(table.concat(errors):find("debugpy", 1, true))
+assert(vim.deep_equal(vim.fn.readfile(toolchain), installed_toolchain), "failed install replaced the active toolchain")
+vim.env.SUNGP_INSTALL_JAVA_HOME = original_java
 bad_package = nil
 execute(true)
 bad_parser = true
