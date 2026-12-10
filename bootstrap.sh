@@ -6,7 +6,7 @@
 #   ./bootstrap.sh --shell      also clone Oh My Zsh and its plugins
 #   ./bootstrap.sh --dry-run    print what would change and change nothing
 #
-# A file that is in the way is moved to ~/.dotfiles-backup/<timestamp>/ first,
+# A file that is in the way is moved to a unique ~/.dotfiles-backup/ subdirectory,
 # never overwritten. Works with the bash 3.2 that ships with macOS.
 set -euo pipefail
 
@@ -36,7 +36,7 @@ if [ -L "$HOME/.config" ]; then
 fi
 
 tilde="~"
-backup="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
+backup=""
 notes=()
 
 say() { printf '==> %s\n' "$*"; }
@@ -101,12 +101,19 @@ stow_conflicts() {
 }
 
 backup_path() {
-    local from="$1" to="$2"
-    printf '    backup %s -> %s\n' "${from/#$HOME/$tilde}" "${to/#$HOME/$tilde}"
-    if [ "$dry_run" = 0 ]; then
-        mkdir -p "$(dirname "$to")"
-        mv "$from" "$to"
+    local from="$1" to
+    if [ "$dry_run" = 1 ]; then
+        printf '    would back up %s under ~/.dotfiles-backup/\n' "${from/#$HOME/$tilde}"
+        return
     fi
+    if [ -z "$backup" ]; then
+        mkdir -p "$HOME/.dotfiles-backup"
+        backup="$(mktemp -d "$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S).XXXXXX")"
+    fi
+    to="$backup/$2"
+    printf '    backup %s -> %s\n' "${from/#$HOME/$tilde}" "${to/#$HOME/$tilde}"
+    mkdir -p "$(dirname "$to")"
+    mv "$from" "$to"
 }
 
 link_package() {
@@ -123,7 +130,7 @@ link_package() {
             printf '    ok   %s (directory link)\n' "${target/#$HOME/$tilde}"
             return
         fi
-        backup_path "$target" "$backup/$2"
+        backup_path "$target" "$2"
         if [ "$dry_run" = 1 ]; then
             printf '    would create %s and link %s\n' "${target/#$HOME/$tilde}" "$package"
             return
@@ -139,7 +146,7 @@ link_package() {
     local conflict
     while IFS= read -r conflict; do
         [ -n "$conflict" ] || continue
-        backup_path "$target/$conflict" "$backup/$sub$conflict"
+        backup_path "$target/$conflict" "$sub$conflict"
     done < <(stow_conflicts "$package" "$target")
 
     if [ "$dry_run" = 1 ]; then
@@ -209,7 +216,7 @@ fi
 command -v gh >/dev/null 2>&1 && ! gh auth status >/dev/null 2>&1 &&
     notes+=("Log in for Git over HTTPS: gh auth login")
 [ -d "$HOME/.oh-my-zsh" ] || notes+=("Oh My Zsh is missing: ./bootstrap.sh --shell")
-notes+=("Open nvim once to install plugins, then run :ConfigHealth.")
+notes+=('Run nvim --headless "+Lazy! restore" +qa, then open nvim and run :ConfigHealth.')
 
 say "Done"
 for note in "${notes[@]}"; do

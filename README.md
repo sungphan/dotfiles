@@ -31,7 +31,7 @@ cd ~/dotfiles
 ```
 
 `bootstrap.sh` can be run again at any time. A file that is in the way is
-moved to `~/.dotfiles-backup/<timestamp>/` before it is linked, never
+moved to a unique directory under `~/.dotfiles-backup/` before it is linked, never
 overwritten. Without flags it only links the configs, the shared agent skills
 and the Git hooks. `HOMEBREW_DOTFILES_MINIMAL=1` limits `--packages` to the
 required tools. Then follow [After linking](#-after-linking). The sections
@@ -248,6 +248,7 @@ Run the corresponding Stow command again if a new file needs a link.
 ## ✅ After linking
 
 ```bash
+nvim --headless "+Lazy! restore" +qa  # use the plugin revisions in lazy-lock.json
 bat cache --build      # register Catppuccin Mocha (bat + delta need it)
 gh auth login          # git over HTTPS logs in through gh
 git lfs install        # only if you installed git-lfs

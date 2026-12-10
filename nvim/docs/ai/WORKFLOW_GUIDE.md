@@ -7,7 +7,7 @@ flowchart LR
     subgraph NVIM[Neovim]
         CC[CodeCompanion<br/>chat · winbar · prompts · diff review]
         CLI[CodeCompanion CLI<br/>terminal agents]
-        Q[ai_quick<br/>claude -p / codex exec]
+        Q[Quick AI<br/>agent prompt · commit draft]
         CTX[Editor context<br/>#this #diagnostics #diff<br/>#tests #task]
         Q2[neotest · overseer · conform · nvim-lint · Diffview]
     end
@@ -32,7 +32,7 @@ flowchart LR
     CC --> HTTP
     CC --> ACP
     CLI --> TERM
-    Q --> CCLI & XCLI
+    Q --> HTTP & TERM
     Q2 --> CTX --> CC & CLI
     SK -. CodeCompanion /skill .-> CC
     SK -. native .-> CX & XCLI & PI
@@ -45,10 +45,12 @@ flowchart LR
 
 | Need | Use | Why |
 | --- | --- | --- |
-| Multi-step coding with an agent, diff review in Neovim | ACP chat (`Space ai`, `Space aA`) | Agent keeps its tools; CodeCompanion shows diffs and asks for approval |
+| Chat-first coding with an agent | ACP chat (`Space ai`) or any tool-capable HTTP chat (`Space aA`) | ACP agents use their own tools; HTTP chats start with the `agent` group. Shell commands ask before running; edits ask before acceptance |
+| Change the current chat's model, effort or mode | `/settings` in the chat | Opens the ACP session options or the HTTP provider/model picker |
 | Agent features ACP does not expose (hooks, subagents, plan mode, `/` commands) | CLI agent (`Space ak`, `Space a1`/`a2`) | Full native CLI |
 | Pick a specific model from a provider | HTTP chat (`Space aA` → HTTP) | Model list via `Space aM` |
-| One-off answer, commit message | `Space a/`, `Space aG` | No session start-up |
+| Send a question or coding task to the saved agent | `Space a/` | Opens an HTTP chat or CLI terminal with the selected provider/model |
+| Draft a commit message | `Space aG` | One-shot response from the staged diff |
 | Edit code in place | `Space ag` (Copilot inline) | Needs an HTTP adapter |
 
 Avoid running two writing agents on the same working tree at once. For
@@ -87,9 +89,11 @@ Other skills (`codebase-exploration`, `test-driven-development`,
 
 Start with `Space ca` for an LSP quick fix or refactor. If the server has no
 suitable action or the cause is unclear, use `Space al` on the diagnostic line
-or select related code first. Review the proposed fix in chat. Use `Space aD`
-when you explicitly want the CLI agent to make the change. Neovim checks that
-the receiving terminal belongs to the current file's project before sending.
+for an explanation, then ask the current chat to fix it directly. ACP agents
+use their own tools; HTTP chats have the `agent` tool group enabled by default.
+Review file changes in chat. Shell commands ask before running. Use `Space aD`
+to send diagnostics to the CLI agent. Neovim checks that the receiving
+terminal belongs to the current file's project before sending.
 `Space aT` also checks that the terminal holding the output belongs to the
 same project.
 
@@ -102,6 +106,7 @@ Existing mappings were kept; new ones are marked ★.
 | `Space ai` / `Space an` | n/v | Toggle chat / new chat (default ACP agent: Codex) |
 | ★ `Space aA` | n | New chat with any agent or provider (ACP/HTTP/CLI picker) |
 | `Space aM` / `Space ao` | n | Change provider/model of the current chat / ACP model and effort |
+| `/settings` | chat | Open model/provider or ACP effort and mode settings |
 | `Space aa`, `Space a?` | n | Action palette |
 | `Space aa` | v | Add selection to chat |
 | `Space am` | v | Selection menu (ask, explain, fix, tests, refactor, document, skill, send to CLI) |
@@ -117,7 +122,7 @@ Existing mappings were kept; new ones are marked ★.
 | `Space aD` / `Space aT` | n | CLI: fix diagnostics / fix last terminal output |
 | ★ `Space aX` / `Space aO` | n | CLI: fix failing tests / fix latest task output |
 | `Space a1` / `Space a2` | n | Start Claude Code / Codex CLI |
-| `Space a/` / `Space aG` | n(/v) | Quick answer / commit message |
+| `Space a/` / `Space aG` | n(/v) | Prompt the saved agent / draft a commit message |
 | `Space av` / `Space aV` / `Space ax` | n | Review agent changes / all changes / changed files |
 | `Space ac` | n/v | Review comment |
 | `Space ar` / `Space aS` | n | Refresh cache / stop request |
@@ -132,9 +137,9 @@ logged in.
 | Component | Why | Where | Disable / remove |
 | --- | --- | --- | --- |
 | Shared skills | One skill library for every agent | `agents/skills/`, linked by `agents/install.sh` | Delete the symlinks in `~/.agents/skills`, `~/.claude/skills`, `~/.claude-personal/skills` |
-| `AGENTS.md` / `CLAUDE.md` | Project rules and test commands for agents | repo root | Delete the files |
 | HTTP providers | Model choice beyond ACP agents | `lua/integrations/ai_adapters.lua`, `adapters.http` in `lua/plugins/ai.lua` | Remove the entry from `M.providers` |
 | Backend picker + winbar | See and switch mode/provider/model | `ai_adapters.pick`, `ai_adapters.winbar`; `display.chat.title` | Set `display.chat.title.position = "buffer"`; drop `Space aA` |
+| Agent tools in HTTP chats | Edit files and run project commands with approval | `interactions.chat.tools.opts` in `lua/plugins/ai.lua` | Remove the `default_tools` entry |
 | `#{tests}` / `#{task}` | Real test/task output for agents | `lua/integrations/ai_context/`, neotest consumer in `integrations/neotest.lua`, `interactions.shared.editor_context` | Remove those entries |
 | Workflows | Repeatable flows backed by skills | `workflow_prompt` in `integrations/codecompanion.lua` | Remove the prompt entries |
 | Context7 | Current library docs | see `AI_MCP_SETUP.md` | see `AI_MCP_SETUP.md` |
