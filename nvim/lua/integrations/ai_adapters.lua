@@ -229,7 +229,7 @@ function M.pick()
     })
 end
 
----Chat winbar: title on the left; mode, provider/model, context and tools on the right.
+---Chat winbar: title on the left; transport, provider/model and agent controls on the right.
 ---@param metadata table
 ---@return string
 function M.winbar(metadata)
@@ -241,11 +241,8 @@ function M.winbar(metadata)
         name = name .. " · " .. adapter.model
     end
     local extras = {}
-    if (metadata.context_items or 0) > 0 then
-        table.insert(extras, "󰈙 " .. metadata.context_items)
-    end
-    if (metadata.tools or 0) > 0 then
-        table.insert(extras, " " .. metadata.tools)
+    if metadata.agent_badge then
+        table.insert(extras, (metadata.agent_badge:gsub("%%", "%%%%")))
     end
     if (metadata.tokens or 0) > 0 then
         table.insert(extras, "󰊄 " .. metadata.tokens)

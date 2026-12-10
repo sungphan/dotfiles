@@ -476,6 +476,7 @@ return {
                 hidden = ai_adapters.hidden_http(),
             })
             require("codecompanion").setup(opts)
+            require("integrations.ai_chat_display").setup()
             require("integrations.ai_acp").setup()
             selection_actions.setup()
             require("integrations.ai_cli").setup()
@@ -813,7 +814,7 @@ return {
                     },
                 },
                 chat = {
-                    -- Mode, provider/model, context, tools and tokens at a glance.
+                    -- Provider, model, agent controls and tokens at a glance.
                     title = {
                         position = "winbar",
                         text = {
