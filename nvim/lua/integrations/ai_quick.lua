@@ -203,7 +203,8 @@ local function finish(view, success)
     view.ready = success and text_of(view) ~= ""
     if vim.api.nvim_win_is_valid(view.win) then
         vim.api.nvim_win_set_config(view.win, {
-            footer = view.ready and " q close · y yank · <CR> insert " or " no answer to accept · q close ",
+            footer = view.ready and (view.ready_footer or " q close · y yank · <CR> insert ")
+                or " no answer to accept · q close ",
             footer_pos = "center",
         })
     end
@@ -211,7 +212,7 @@ end
 
 ---Run a one-shot answer prompt and stream it into a float.
 ---@param prompt string
----@param opts? { title?: string, cwd?: string, requires_code?: boolean, on_accept?: fun(text: string) }
+---@param opts? { title?: string, cwd?: string, requires_code?: boolean, on_accept?: fun(text: string), ready_footer?: string }
 function M.run(prompt, opts)
     opts = opts or {}
     local settings = require("integrations.ai_quick_config")
@@ -237,6 +238,7 @@ function M.run(prompt, opts)
         return
     end
     local view = open_float((opts.title or "AI") .. " · " .. settings.label(choice), origin, origin_buf)
+    view.ready_footer = opts.ready_footer
     vim.api.nvim_buf_set_lines(view.buf, 0, -1, false, { "" })
     if choice.kind == "HTTP" then
         local ok, handle = pcall(function()
@@ -532,6 +534,7 @@ function M.commit_message()
                 .. "\n````"
             M.run(prompt, {
                 title = "Commit message",
+                ready_footer = " Enter use draft · y copy · q close ",
                 cwd = root,
                 requires_code = true,
                 on_accept = function(text)
