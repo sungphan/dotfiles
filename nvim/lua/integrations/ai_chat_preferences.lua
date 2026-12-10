@@ -2,7 +2,6 @@ local M = {}
 local state_file = vim.fn.stdpath("state") .. "/sungp-ai-chat.json"
 local preferences = {}
 local selected
-local acp_options = setmetatable({}, { __mode = "k" })
 local configured_effort = {}
 
 local function apply(config)
@@ -83,7 +82,6 @@ local function merge_choice(saved, name, options)
     if options then
         provider.model = options.model or provider.model
         if options.effort_model and options.thought_level then
-            provider.model = provider.model or options.effort_model
             provider.effort = provider.effort or {}
             provider.effort[options.effort_model] = options.thought_level
         end
@@ -160,17 +158,76 @@ function M.setup()
     apply(config)
 
     local defaults = require("codecompanion.interactions.chat.acp.defaults")
+    local connection = require("codecompanion.acp")
     local apply_defaults = defaults.apply
-    defaults.apply = function(adapter, connection)
-        apply_defaults(adapter, connection)
-        -- CodeCompanion emits its initial metadata before applying these defaults.
-        local values = {}
-        for _, option in ipairs(connection:get_config_options()) do
-            if option.category == "model" or option.category == "thought_level" then
-                values[option.category] = option.currentValue
+    local set_config_option = connection.set_config_option
+    local applying_defaults = {}
+    local choice_order = 0
+    local confirmed_choices = {}
+    defaults.apply = function(adapter, conn)
+        local thread = coroutine.running() or defaults
+        applying_defaults[thread] = true
+        local ok, err = pcall(function()
+            apply_defaults(adapter, conn)
+            local saved = preferences[adapter.name]
+            if saved and not saved.model and saved.effort then
+                local models = conn:get_models()
+                local effort = models and saved.effort[models.currentModelId]
+                if effort then
+                    apply_defaults({ defaults = { session_config_options = { thought_level = effort } } }, conn)
+                end
+            end
+        end)
+        applying_defaults[thread] = nil
+        if not ok then
+            error(err, 0)
+        end
+    end
+    connection.set_config_option = function(self, id, value)
+        -- The native picker and model selector send a request; metadata updates can also come from the agent.
+        if applying_defaults[coroutine.running() or defaults] then
+            return set_config_option(self, id, value)
+        end
+        local category, model
+        for _, option in ipairs(self:get_config_options()) do
+            if option.id == id then
+                category = option.category
+            end
+            if option.category == "model" then
+                model = option.currentValue
             end
         end
-        acp_options[connection] = { session = connection.session_id, values = values }
+        local session = self.session_id
+        choice_order = choice_order + 1
+        local order = choice_order
+        local ok = set_config_option(self, id, value)
+        if ok and session == self.session_id and (category == "model" or category == "thought_level") then
+            local confirmed, current_model
+            for _, option in ipairs(self:get_config_options()) do
+                if option.id == id then
+                    confirmed = option.currentValue
+                end
+                if option.category == "model" then
+                    current_model = option.currentValue
+                end
+            end
+            if confirmed ~= value then
+                return ok
+            end
+            local name = self.adapter.name
+            local choices = confirmed_choices[name] or { model = 0, effort = {} }
+            confirmed_choices[name] = choices
+            if category == "model" then
+                if order > choices.model then
+                    choices.model = order
+                    M.remember(name, { model = value })
+                end
+            elseif model and model == current_model and order > (choices.effort[model] or 0) then
+                choices.effort[model] = order
+                M.remember(name, { effort_model = model, thought_level = value })
+            end
+        end
+        return ok
     end
 
     local group = vim.api.nvim_create_augroup("SungpAIChatPreferences", { clear = true })
@@ -187,38 +244,6 @@ function M.setup()
                 M.remember(data.adapter.name)
             elseif data.adapter.type == "http" and type(data.model) == "string" then
                 M.remember(data.adapter.name, { model = data.model })
-            end
-        end,
-    })
-    vim.api.nvim_create_autocmd("User", {
-        group = group,
-        pattern = "CodeCompanionChatACPConfigChanged",
-        callback = function(event)
-            local chat = require("codecompanion.interactions.chat").buf_get_chat(event.data.bufnr)
-            local connection = chat and chat.acp_connection
-            if not connection then
-                return
-            end
-            local options = event.data.config_options
-            local current = {
-                model = options.model and options.model.current,
-                thought_level = options.thought_level and options.thought_level.current,
-            }
-            local previous = acp_options[connection]
-            acp_options[connection] = { session = connection.session_id, values = current }
-            if not previous or previous.session ~= connection.session_id then
-                return
-            end
-            local model_changed = current.model and previous.values.model ~= current.model
-            local effort_changed = current.model and current.thought_level
-                and previous.values.model == current.model
-                and previous.values.thought_level ~= current.thought_level
-            if model_changed or effort_changed then
-                M.remember(chat.adapter.name, {
-                    model = model_changed and current.model or nil,
-                    effort_model = effort_changed and current.model or nil,
-                    thought_level = effort_changed and current.thought_level or nil,
-                })
             end
         end,
     })
