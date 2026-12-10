@@ -58,6 +58,10 @@ function M.root(bufnr)
     return vim.uv.fs_realpath(root) or root
 end
 
+function M.chat_root(chat)
+    return chat_roots[chat]
+end
+
 function M.cwd()
     local cwd = vim.fn.getcwd()
     return vim.uv.fs_realpath(cwd) or cwd

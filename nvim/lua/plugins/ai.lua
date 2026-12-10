@@ -476,6 +476,7 @@ return {
                 hidden = ai_adapters.hidden_http(),
             })
             require("codecompanion").setup(opts)
+            require("integrations.ai_acp").setup()
             selection_actions.setup()
             require("integrations.ai_cli").setup()
             require("integrations.ai_chat_preferences").setup()
@@ -488,9 +489,13 @@ return {
                         return
                     end
 
-                    local adapter = data.adapter or {}
-                    local model = data.model or "default"
-                    local current = string.format("%s / %s", adapter.formatted_name or adapter.name or "Codex", model)
+                    local adapter = data.adapter
+                        or vim.tbl_get(_G.codecompanion_chat_metadata or {}, data.bufnr, "adapter")
+                    local name = adapter and (adapter.formatted_name or adapter.name)
+                    if not name or (not data.adapter and not data.model) then
+                        return
+                    end
+                    local current = string.format("%s / %s", name, data.model or "default")
                     local previous = vim.b[data.bufnr].sungp_codecompanion_model
                     vim.b[data.bufnr].sungp_codecompanion_model = current
                     if not previous or previous == current then
@@ -741,6 +746,7 @@ return {
                             },
                         },
                         resume = {
+                            callback = require("integrations.ai_acp").resume,
                             keymaps = {
                                 modes = { n = "<leader>aR" },
                             },
