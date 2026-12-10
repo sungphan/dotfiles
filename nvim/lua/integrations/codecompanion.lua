@@ -32,7 +32,7 @@ vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
         if pending_refresh[bufnr] or not chat_renderer(bufnr) then
             return
         end
-        -- A continuous stream can keep resetting the renderer's own debounce timer.
+        -- Coalesce streamed edits without waiting for the renderer's debounce to go idle.
         local refresh = {}
         pending_refresh[bufnr] = refresh
         vim.defer_fn(function()
@@ -40,7 +40,7 @@ vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
                 pending_refresh[bufnr] = nil
                 refresh_chat_markdown(bufnr)
             end
-        end, 100)
+        end, 50)
     end,
 })
 
