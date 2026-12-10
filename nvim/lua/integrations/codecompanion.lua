@@ -65,7 +65,7 @@ local function notify_missing_selection()
 end
 
 local function selection_context()
-    local context = require("codecompanion.utils.context").get(0, { range = 1 })
+    local context = require("integrations.ai_context").capture({ range = 1 })
 
     if not context.is_visual or type(context.code) ~= "string" or vim.trim(context.code) == "" then
         notify_missing_selection()
@@ -75,7 +75,33 @@ local function selection_context()
     return context
 end
 
+local function code_sharing_enabled()
+    return require("codecompanion.config").can_send_code()
+end
+
+local function selection_allowed(context)
+    return code_sharing_enabled() and context.is_visual and type(context.code) == "string"
+        and vim.trim(context.code) ~= ""
+end
+
+function M.setup()
+    local interactions = require("codecompanion.interactions")
+    local start = interactions.start
+    interactions.start = function(self, kind)
+        -- The palette checks visibility before the user makes a choice.
+        if self.selected.condition == selection_allowed and not selection_allowed(self.buffer_context) then
+            vim.notify("This action needs a selection and code sharing enabled", vim.log.levels.WARN)
+            return
+        end
+        return start(self, kind)
+    end
+end
+
 local function resolve_prompt(alias, context)
+    if not code_sharing_enabled() then
+        vim.notify("Enable code sharing to use this action", vim.log.levels.WARN)
+        return
+    end
     local action_palette = require("codecompanion.action_palette")
     local prompt = action_palette.resolve_from_alias(alias, context)
 
@@ -128,8 +154,10 @@ local function submit_when_ready(chat)
 end
 
 local function start_chat(context, prompt)
+    local share_code = require("codecompanion.config").can_send_code()
     return require("codecompanion").chat({
-        context = context,
+        context = share_code and context or require("integrations.ai_context").without_code(context),
+        stop_context_insertion = not share_code,
         user_prompt = prompt,
         -- ACP connects asynchronously. Calling auto_submit here can send the
         -- prompt before Codex has created its session, leaving the chat idle.
@@ -336,10 +364,7 @@ function M.selection_menu()
             end)
         end,
         cli = function()
-            local name = context.bufnr and vim.api.nvim_buf_get_name(context.bufnr) or ""
-            local path = name ~= "" and vim.fn.fnamemodify(name, ":.") or (context.filename or "buffer")
-            local header = string.format("Selected code in @%s (lines %s-%s):\n", path, context.start_line, context.end_line)
-            require("codecompanion").cli(header .. code_fence(context) .. "\n\n", { prompt = true })
+            require("integrations.ai_cli").prompt("#{this}\n\n", context)
         end,
     }
     local menu
@@ -451,6 +476,7 @@ function M.prompt_library()
         ["Explain selection"] = {
             interaction = "chat",
             description = "Explain the selected code",
+            condition = selection_allowed,
             opts = {
                 alias = "explain",
                 auto_submit = true,
@@ -465,6 +491,7 @@ function M.prompt_library()
                 },
                 {
                     role = "user",
+                    opts = { contains_code = true },
                     content = function(context)
                         return "Explain this selected code:\n\n" .. code_fence(context)
                     end,
@@ -474,6 +501,7 @@ function M.prompt_library()
         ["Fix selection"] = {
             interaction = "chat",
             description = "Find and fix issues in the selected code",
+            condition = selection_allowed,
             opts = {
                 alias = "fix",
                 auto_submit = true,
@@ -488,6 +516,7 @@ function M.prompt_library()
                 },
                 {
                     role = "user",
+                    opts = { contains_code = true },
                     content = function(context)
                         local path = context.path ~= "" and context.path or "the current unnamed buffer"
                         return string.format(
@@ -524,6 +553,7 @@ function M.prompt_library()
         ["Generate tests (chat)"] = {
             interaction = "chat",
             description = "Generate unit tests for the selected code",
+            condition = selection_allowed,
             opts = {
                 alias = "tests_chat",
                 auto_submit = true,
@@ -538,6 +568,7 @@ function M.prompt_library()
                 },
                 {
                     role = "user",
+                    opts = { contains_code = true },
                     content = function(context)
                         local path = context.path ~= "" and context.path or "the current unnamed buffer"
                         return string.format(
@@ -554,6 +585,7 @@ function M.prompt_library()
         ["Refactor selection"] = {
             interaction = "chat",
             description = "Apply a focused refactor to the selected code",
+            condition = selection_allowed,
             opts = {
                 alias = "refactor_selection",
                 auto_submit = true,
@@ -568,6 +600,7 @@ function M.prompt_library()
                 },
                 {
                     role = "user",
+                    opts = { contains_code = true },
                     content = function(context)
                         local path = context.path ~= "" and context.path or "the current unnamed buffer"
                         return string.format(
@@ -584,6 +617,7 @@ function M.prompt_library()
         ["Document selection"] = {
             interaction = "chat",
             description = "Update documentation for the selected code in its file",
+            condition = selection_allowed,
             opts = {
                 alias = "document_selection",
                 auto_submit = true,
@@ -598,6 +632,7 @@ function M.prompt_library()
                 },
                 {
                     role = "user",
+                    opts = { contains_code = true },
                     content = function(context)
                         local path = context.path ~= "" and context.path or "the current unnamed buffer"
                         return string.format(
@@ -614,8 +649,12 @@ function M.prompt_library()
         ["Selection code workflow"] = {
             interaction = "workflow",
             description = "Review, improve, and verify the selected code in three chat turns",
+            condition = selection_allowed,
             opts = {
                 alias = "selection_workflow",
+                callbacks = {
+                    on_before_submit = code_sharing_enabled,
+                },
                 index = 70,
                 is_workflow = true,
                 modes = { "v" },
@@ -635,6 +674,7 @@ function M.prompt_library()
                         end,
                         opts = {
                             auto_submit = true,
+                            contains_code = true,
                         },
                     },
                 },
@@ -644,6 +684,7 @@ function M.prompt_library()
                         content = "Now propose a focused implementation plan that addresses the highest-value findings.",
                         opts = {
                             auto_submit = true,
+                            contains_code = true,
                         },
                     },
                 },
@@ -661,6 +702,7 @@ function M.prompt_library()
                         end,
                         opts = {
                             auto_submit = true,
+                            contains_code = true,
                         },
                     },
                 },

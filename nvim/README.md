@@ -442,6 +442,7 @@ Use `:TermGitPush` to push or `:TermGitPushF` to push with
 | `Space al` / `Space at` / `Space aR` | Visual | Explain diagnostics / generate tests / refactor |
 | `Space ac` | Normal/Visual | Add a review comment |
 | `Space ai` / `Space an` | Normal/Visual | Toggle chat / new chat |
+| `Space aH` | Normal | Resume a saved HTTP chat in this project |
 | `Space aM` / `Space ao` | Normal | Change provider and model / ACP model and effort |
 | `/settings` | Chat | Open model/provider or ACP effort and mode settings |
 | `Space av` / `Space aV` / `Space ax` | Normal | Review agent changes / all changes / changed files |
@@ -493,6 +494,19 @@ an image on disk. Requires `codex` and
 HTTP chats start with the `agent` tool group when the selected model supports
 tool calls. Shell commands ask before running, and file changes require review.
 ACP agents use their own tools and permission prompts.
+
+New chats reuse the last provider selected with `Space aA` or the chat
+provider picker. `Space aA` shows the new-chat default and saved model or
+effort beside each provider. Each provider keeps its most recently selected model and,
+for ACP agents that expose it, reasoning effort per model.
+
+CodeCompanion saves HTTP chats locally after the first response. Use
+`Space aH` for the current project's history or `/resume` in an HTTP chat
+for the full list. For ACP, use `/resume` in a fresh chat if the agent
+supports it. For terminal agents, `Space aK` resumes the last agent used in
+this project or asks you to pick one. CLI prompts and editor context use
+an agent in the source project. To keep HTTP saves manual,
+set `vim.g.sungp_ai_chat_autosave = false` in `lua/config/local.lua` and use `/save`.
 
 `/fetch` and the `fetch_webpage` tool use MarkItDown. Install it with
 `uv tool install markitdown` and make sure `markitdown` is on `PATH`.

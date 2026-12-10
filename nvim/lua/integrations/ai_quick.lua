@@ -211,7 +211,7 @@ end
 
 ---Run a one-shot answer prompt and stream it into a float.
 ---@param prompt string
----@param opts? { title?: string, cwd?: string, on_accept?: fun(text: string) }
+---@param opts? { title?: string, cwd?: string, requires_code?: boolean, on_accept?: fun(text: string) }
 function M.run(prompt, opts)
     opts = opts or {}
     local settings = require("integrations.ai_quick_config")
@@ -225,6 +225,10 @@ function M.run(prompt, opts)
             opts.config = selected
             M.run(prompt, opts)
         end)
+        return
+    end
+    if opts.requires_code and not require("codecompanion.config").can_send_code() then
+        vim.notify("Commit drafting needs code sharing to send the staged changes", vim.log.levels.WARN)
         return
     end
     local backend = choice.kind == "CLI" and M.backend(choice) or nil
@@ -342,40 +346,28 @@ end
 
 ---Send a question or task to the saved agent; in visual mode, include the selection.
 function M.ask()
-    local mode = vim.fn.mode()
-    local is_visual = mode == "v" or mode == "V" or mode == "\22"
-    local context
     local root = project.root()
-    if is_visual then
-        local first, last = vim.fn.getpos("v"), vim.fn.getpos(".")
-        local lines = vim.fn.getregion(first, last, { type = mode })
-        local positions = vim.fn.getregionpos(first, last, { type = mode })
-        vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
-        context = require("codecompanion.utils.context").get(vim.api.nvim_get_current_buf())
-        context.mode, context.is_visual, context.is_normal = mode, true, false
-        context.lines, context.code = lines, table.concat(lines, "\n")
-        local start, finish = positions[1][1], positions[#positions][2]
-        context.start_line, context.start_col = start[2], start[3]
-        context.end_line, context.end_col = finish[2], finish[3]
-    else
-        context = require("codecompanion.utils.context").get(vim.api.nvim_get_current_buf())
-    end
+    local context = require("integrations.ai_context").capture()
     local file = context.path ~= "" and context.path or "the current buffer"
 
     vim.ui.input({ prompt = "AI request (question or task): " }, function(question)
         if not question or vim.trim(question) == "" then
             return
         end
-        local prompt = string.format(
-            "Project root: `%s`. In `%s` near line %d, handle this request. If it is a question, answer it; if it asks for a change, make the change in the project and summarize what you did.\n\n%s",
-            root,
-            file,
-            context.start_line,
-            question
-        )
-
         local settings = require("integrations.ai_quick_config")
         local function start_agent(choice)
+            local share_code = require("codecompanion.config").can_send_code()
+            if not share_code then
+                context = require("integrations.ai_context").without_code(context)
+            end
+            local prompt = share_code and string.format(
+                "Project root: `%s`. In `%s` near line %d, handle this request. If it is a question, answer it; if it asks for a change, make the change in the project and summarize what you did.\n\n%s",
+                root,
+                file,
+                context.start_line,
+                question
+            ) or question
+
             if choice.kind == "CLI" and not M.backend(choice) then
                 vim.notify("Selected Quick AI CLI is not installed: " .. choice.name, vim.log.levels.ERROR)
                 return
@@ -391,6 +383,7 @@ function M.ask()
                 require("codecompanion").chat({
                     params = { adapter = choice.name, model = choice.model },
                     context = context,
+                    stop_context_insertion = not share_code,
                     user_prompt = prompt,
                     auto_submit = true,
                 })
@@ -398,7 +391,7 @@ function M.ask()
             end
 
             local cli = require("codecompanion.interactions.cli")
-            local resolved = cli.resolve_editor_context(prompt .. "\n\n#{this}", context)
+            local resolved = share_code and cli.resolve_editor_context(prompt .. "\n\n#{this}", context) or prompt
             -- The terminal can change models without reporting its selection to Neovim.
             local key = not choice.model and vim.json.encode({ root, choice.name })
             local session = key and cli_sessions[key]
@@ -444,6 +437,16 @@ end
 ---Write a Conventional Commit message for the staged diff. <CR> in the float
 ---fills an empty commit editor for this repository, otherwise copies the draft.
 function M.commit_message()
+    local function can_send_diff()
+        if require("codecompanion.config").can_send_code() then
+            return true
+        end
+        vim.notify("Commit drafting needs code sharing to send the staged changes", vim.log.levels.WARN)
+        return false
+    end
+    if not can_send_diff() then
+        return
+    end
     local filetype = vim.bo.filetype
     local commit_buffer = filetype == "gitcommit" or filetype == "NeogitCommitMessage"
     local repository = vim.system({ "git", "rev-parse", "--show-toplevel" }, {
@@ -477,6 +480,9 @@ function M.commit_message()
     local patch = vim.list_extend(vim.deepcopy(diff), { "--patch" })
     local function draft(result, full_patch_hash)
         vim.schedule(function()
+            if not can_send_diff() then
+                return
+            end
             if result.code ~= 0 then
                 vim.notify("git diff failed: " .. (result.stderr or ""), vim.log.levels.ERROR)
                 return
@@ -527,6 +533,7 @@ function M.commit_message()
             M.run(prompt, {
                 title = "Commit message",
                 cwd = root,
+                requires_code = true,
                 on_accept = function(text)
                     local current = vim.system(patch, system_opts):wait(1500)
                     if current.code ~= 0 then

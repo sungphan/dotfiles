@@ -34,16 +34,25 @@ end
 
 function M.save(choice)
     assert(valid(choice), "Unsupported Quick AI provider or model")
+    local temporary
     local ok, err = pcall(function()
         vim.fn.mkdir(vim.fs.dirname(M.state_file), "p")
+        local fd, path = vim.uv.fs_mkstemp(M.state_file .. ".XXXXXX")
+        assert(fd, path)
+        temporary = path
+        assert(vim.uv.fs_close(fd))
         assert(
             vim.fn.writefile(
                 { vim.json.encode({ kind = choice.kind, name = choice.name, model = choice.model }) },
-                M.state_file
+                temporary
             ) == 0
         )
+        assert(vim.uv.fs_rename(temporary, M.state_file))
     end)
     if not ok then
+        if temporary then
+            vim.uv.fs_unlink(temporary)
+        end
         vim.notify("Could not save Quick AI settings: " .. tostring(err), vim.log.levels.ERROR)
         return false
     end

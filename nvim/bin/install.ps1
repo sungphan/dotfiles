@@ -51,6 +51,15 @@ if (Test-Path (Join-Path $configDir '.git')) {
 }
 $backup = $null
 $activated = $false
+$pluginBackup = $null
+$pluginsStarted = $false
+$installLock = Join-Path $dataDir 'install.lock'
+New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+try {
+    New-Item -ItemType Directory -Path $installLock | Out-Null
+} catch {
+    throw "Could not lock the install. Check for another installer before removing $installLock. $_"
+}
 try {
     if ($reuse) {
         if (-not (Test-Path (Join-Path $configDir 'bin\bootstrap.lua'))) { throw 'Update this checkout to include bin/bootstrap.lua, then rerun.' }
@@ -71,10 +80,32 @@ try {
     Invoke-Native npm.cmd @('install', '--prefix', $toolchain, '--no-audit', '--no-fund', '--save-exact', 'tree-sitter-cli@0.26.11')
     $env:PATH = "$toolchain\node_modules\tree-sitter-cli;$toolchain\node_modules\.bin;$env:PATH"
     $env:SUNGP_INSTALL_PATH = "$toolchain\node_modules\tree-sitter-cli;$toolchain\node_modules\.bin;$env:SUNGP_INSTALL_PATH"
+    $plugins = Join-Path $dataDir 'lazy'
+    $pluginBackup = Join-Path $dataDir ('lazy-backup-' + [guid]::NewGuid())
+    New-Item -ItemType Directory -Path $pluginBackup | Out-Null
+    $previousPlugins = Join-Path $pluginBackup 'lazy'
+    if (Test-Path -LiteralPath $plugins) {
+        Move-Item -LiteralPath $plugins -Destination $previousPlugins
+        Write-Host "Previous plugins saved at: $previousPlugins"
+    }
+    $pluginsStarted = $true
     # No Python remote plugins are used, so no pynvim provider is installed.
     Invoke-Native nvim @('--headless', '-u', 'NONE', '-i', 'NONE', '-l', (Join-Path $configDir 'bin\bootstrap.lua'), '--plugins')
     Invoke-Native nvim @('--headless', '-u', 'NONE', '-i', 'NONE', '-l', (Join-Path $configDir 'bin\bootstrap.lua'))
 } catch {
+    if ($pluginsStarted) {
+        try {
+            if (Test-Path -LiteralPath $plugins) {
+                Move-Item -LiteralPath $plugins -Destination (Join-Path $pluginBackup 'failed')
+            }
+            if (Test-Path -LiteralPath $previousPlugins) {
+                Move-Item -LiteralPath $previousPlugins -Destination $plugins
+                Write-Host "Restored previous plugins: $plugins"
+            }
+        } catch {
+            Write-Warning "Plugin rollback failed. Check $plugins and $pluginBackup. $_"
+        }
+    }
     if ($activated -and (Test-Path -LiteralPath $configDir)) {
         $failed = $configDir + '.install-failed-' + [guid]::NewGuid()
         Move-Item -LiteralPath $configDir -Destination $failed
@@ -85,5 +116,11 @@ try {
         Write-Host "Restored previous config: $configDir"
     }
     throw
+} finally {
+    if ($pluginBackup -and (Test-Path -LiteralPath $pluginBackup) -and
+        -not (Get-ChildItem -LiteralPath $pluginBackup -Force)) {
+        Remove-Item -LiteralPath $pluginBackup -ErrorAction SilentlyContinue
+    }
+    Remove-Item -LiteralPath $installLock -ErrorAction SilentlyContinue
 }
 Write-Host 'Installed. Open a new terminal and run: nvim .'

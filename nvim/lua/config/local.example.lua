@@ -3,6 +3,7 @@
 -- vim.g.sungp_low_spec = true
 -- vim.g.sungp_welcome = false -- hide the startup welcome notification
 -- vim.g.sungp_animations = false -- keep notification animations off
+-- vim.g.sungp_ai_chat_autosave = false -- save HTTP chats only when using /save
 -- Examples:
 -- vim.env.JAVA_HOME = "/path/to/jdk"
 -- vim.g.python3_host_prog = "/path/to/python"

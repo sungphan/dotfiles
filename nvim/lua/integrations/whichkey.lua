@@ -165,6 +165,7 @@ if wk then
         { "<leader>aV", desc = "Review All Changes", icon = { icon = "󰦓", color = "orange" } },
         { "<leader>ai", desc = "Toggle AI Chat", icon = { icon = "󰚩", color = "purple" }, mode = { "n", "v" } },
         { "<leader>an", desc = "New AI Chat", icon = { icon = "󰐕", color = "green" }, mode = { "n", "v" } },
+        { "<leader>aH", desc = "Project Chat History", icon = { icon = "󰋚", color = "purple" } },
         { "<leader>aM", desc = "Change AI Provider / Model", icon = { icon = "󰚩", color = "purple" } },
         { "<leader>ao", desc = "Change AI Model / Effort", icon = { icon = "󰚩", color = "purple" } },
         { "<leader>ar", desc = "Refresh AI Cache", icon = { icon = "󰑐", color = "cyan" } },

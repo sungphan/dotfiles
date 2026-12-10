@@ -37,6 +37,10 @@ function M.root(bufnr)
         return vim.fn.getcwd()
     end
     local directory = M.directory(bufnr)
+    return M.root_from_directory(directory) or directory
+end
+
+function M.root_from_directory(directory)
     local home = vim.fs.normalize(vim.uv.os_homedir())
     local start = directory
     local language_root
@@ -75,7 +79,7 @@ function M.root(bufnr)
         end
         directory = parent
     end
-    return language_root or vim.fn.getcwd()
+    return language_root
 end
 
 return M

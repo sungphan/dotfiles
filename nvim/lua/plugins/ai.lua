@@ -28,31 +28,22 @@ local function http_adapter()
     return "copilot"
 end
 
-local function cli(prompt, opts)
-    return function()
-        return require("codecompanion").cli(prompt, opts)
-    end
-end
-
 local function cli_with_output(kind, prompt)
     return function()
         if not require("codecompanion.config").can_send_code() then
             vim.notify("CodeCompanion is configured to withhold editor context", vim.log.levels.WARN)
             return
         end
-        local agent = require("codecompanion.interactions.cli")
-        local context = require("codecompanion.utils.context").get(0)
-        local session = agent.last_cli() or agent.create()
+        local context = require("codecompanion.utils.context").get(vim.api.nvim_get_current_buf())
+        local root = require("integrations.ai_project").root(context.bufnr)
+        local session = require("integrations.ai_cli").find(root)
         if not session then
+            vim.notify("Open a CLI agent in this project before sending its output.", vim.log.levels.WARN)
             return
         end
         local output
         if kind == "diagnostics" or kind == "terminal" then
-            local root = require("helper.project").root(context.bufnr)
             local ai_context = require("integrations.ai_context")
-            if not ai_context.verify_cli_project(root, session) then
-                return
-            end
             if kind == "terminal" and not ai_context.terminal_in_project(root, _G.codecompanion_last_terminal) then
                 vim.notify("Use a terminal in this project before sending its output.", vim.log.levels.WARN)
                 return
@@ -298,6 +289,13 @@ return {
                 desc = "CodeCompanion: New Chat",
             },
             {
+                "<leader>aH",
+                function()
+                    require("integrations.ai_project").history()
+                end,
+                desc = "AI: Project Chat History",
+            },
+            {
                 "<leader>aA",
                 function()
                     ai_adapters.pick()
@@ -364,18 +362,24 @@ return {
             -- Native CLI agents (Claude Code / Codex) in a Neovim terminal
             {
                 "<leader>ak",
-                cli({ prompt = true }),
+                function()
+                    require("integrations.ai_cli").prompt()
+                end,
                 mode = { "n", "v" },
                 desc = "AI CLI: Prompt Agent",
             },
             {
                 "<leader>aK",
-                "<cmd>CodeCompanionCLI Resume<cr>",
+                function()
+                    require("integrations.ai_cli").resume()
+                end,
                 desc = "AI CLI: Resume Session",
             },
             {
                 "<leader>a.",
-                cli("#{this}", { focus = false }),
+                function()
+                    require("integrations.ai_cli").add_context()
+                end,
                 mode = { "n", "v" },
                 desc = "AI CLI: Add Context",
             },
@@ -391,12 +395,16 @@ return {
             },
             {
                 "<leader>a1",
-                cli({ agent = vim.fn.has("win32") == 0 and "claude_personal" or "claude_code" }),
+                function()
+                    require("integrations.ai_cli").open(vim.fn.has("win32") == 0 and "claude_personal" or "claude_code")
+                end,
                 desc = "AI CLI: Start Claude Code",
             },
             {
                 "<leader>a2",
-                cli({ agent = "codex" }),
+                function()
+                    require("integrations.ai_cli").open("codex")
+                end,
                 desc = "AI CLI: Start Codex",
             },
             {
@@ -468,6 +476,9 @@ return {
                 hidden = ai_adapters.hidden_http(),
             })
             require("codecompanion").setup(opts)
+            selection_actions.setup()
+            require("integrations.ai_cli").setup()
+            require("integrations.ai_chat_preferences").setup()
             require("integrations.ai_project").setup()
             vim.api.nvim_create_autocmd("User", {
                 pattern = "CodeCompanionChatModel",
@@ -545,6 +556,7 @@ return {
                     end,
                     qwen = function()
                         return require("codecompanion.adapters").extend("codex", {
+                            name = "qwen",
                             commands = {
                                 default = codex_command,
                             },
@@ -666,6 +678,7 @@ return {
                 },
                 chat = {
                     adapter = "codex",
+                    sessions = { autosave = vim.g.sungp_ai_chat_autosave ~= false },
                     tools = {
                         opts = {
                             default_tools = { "agent" },
