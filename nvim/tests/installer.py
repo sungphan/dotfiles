@@ -83,6 +83,18 @@ chmod +x "$3/bin/python"''')
         self.assertFalse(list(config.parent.glob('nvim.backup-*')))
         self.assertFalse(list(config.parent.glob('nvim-install.*')))
 
+    def test_second_installer_cannot_replace_active_plugins(self):
+        data = self.home / 'data/nvim'
+        (data / 'install.lock').mkdir(parents=True)
+        (data / 'lazy').mkdir()
+        (data / 'lazy/plugin').write_text('in use')
+        result = self.install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Could not lock the install', result.stderr)
+        self.assertEqual((data / 'lazy/plugin').read_text(), 'in use')
+        self.assertTrue((data / 'install.lock').is_dir())
+        self.assertFalse((self.home / 'config/nvim').exists())
+
     def test_first_runtime_failure_removes_active_config(self):
         config = self.home / 'config/nvim'
         result = self.install(MOCK_FAIL_NVIM='1')
@@ -97,13 +109,29 @@ chmod +x "$3/bin/python"''')
         config = self.home / 'config/nvim'
         config.mkdir(parents=True)
         (config / 'init.lua').write_text('previous config')
+        plugins = self.home / 'data/nvim/lazy'
+        plugins.mkdir(parents=True)
+        (plugins / 'old-plugin').write_text('previous version')
+        self.stub('nvim', '''plugins="$XDG_DATA_HOME/nvim/lazy"
+if [[ ${*: -1} == --plugins ]]; then
+    mkdir -p "$plugins"
+    touch "$plugins/new-plugin"
+else
+    test -f "$plugins/new-plugin" || exit 2
+    test "${MOCK_FAIL_NVIM:-0}" = 0
+fi''')
         result = self.install(MOCK_FAIL_NVIM='1')
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((config / 'init.lua').read_text(), 'previous config')
+        self.assertEqual((plugins / 'old-plugin').read_text(), 'previous version')
+        self.assertFalse((plugins / 'new-plugin').exists())
         failed = list(config.parent.glob('nvim.install-failed-*'))
         self.assertEqual(len(failed), 1)
         self.assertTrue((failed[0] / 'bin/bootstrap.lua').is_file())
         self.assertEqual(self.install().returncode, 0)
+        self.assertTrue((plugins / 'new-plugin').is_file())
+        self.assertFalse((plugins / 'old-plugin').exists())
+        self.assertEqual(len(list(plugins.parent.glob('lazy-backup.*/lazy/old-plugin'))), 1)
 
     def test_runtime_failure_restores_backup_when_new_config_is_gone(self):
         config = self.home / 'config/nvim'

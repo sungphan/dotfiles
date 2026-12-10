@@ -4,6 +4,34 @@
 local M = {}
 local project = require("helper.project")
 
+function M.capture(args)
+    local mode = vim.fn.mode()
+    local is_visual = mode == "v" or mode == "V" or mode == "\22"
+    local context
+    local bufnr = vim.api.nvim_get_current_buf()
+    if is_visual then
+        local first, last = vim.fn.getpos("v"), vim.fn.getpos(".")
+        local lines = vim.fn.getregion(first, last, { type = mode })
+        local positions = vim.fn.getregionpos(first, last, { type = mode })
+        vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
+        context = require("codecompanion.utils.context").get(bufnr)
+        context.mode, context.is_visual, context.is_normal = mode, true, false
+        context.lines, context.code = lines, table.concat(lines, "\n")
+        local start, finish = positions[1][1], positions[#positions][2]
+        context.start_line, context.start_col = start[2], start[3]
+        context.end_line, context.end_col = finish[2], finish[3]
+    else
+        context = require("codecompanion.utils.context").get(bufnr, args)
+    end
+    return context
+end
+
+function M.without_code(context)
+    local sanitized = vim.tbl_extend("force", context, { is_visual = false, is_normal = true, lines = {} })
+    sanitized.code = nil
+    return sanitized
+end
+
 M.max_lines = 200
 
 local neotest_client

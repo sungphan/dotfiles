@@ -155,31 +155,47 @@ end
 
 ---Open the chosen backend: a new chat for ACP/HTTP, a terminal for CLI.
 ---@param item { kind: string, name: string, available: boolean, note?: string }
-function M.open(item)
+function M.open(item, root)
     if not item.available then
         vim.notify(item.label .. ": " .. (item.note or "unavailable"), vim.log.levels.WARN)
         return
     end
     if item.kind == "CLI" then
-        require("codecompanion").cli({ agent = item.name })
+        require("integrations.ai_cli").open(item.name, root)
         return
     end
-    require("codecompanion").chat({ params = { adapter = item.name } })
+    local preferences = require("integrations.ai_chat_preferences")
+    local chat = require("codecompanion").chat({
+        params = { adapter = item.name, model = item.kind == "HTTP" and preferences.model(item.name) or nil },
+    })
+    if chat then
+        preferences.remember(item.name)
+    end
 end
 
 ---Pick an agent or model provider and open it.
 function M.pick()
+    local root = require("integrations.ai_project").root()
     local items = M.catalog()
+    local preferences = require("integrations.ai_chat_preferences")
+    for _, item in ipairs(items) do
+        if item.kind ~= "CLI" and item.available then
+            local detail = preferences.label(item.name)
+            if detail ~= "" then
+                item.note = detail
+            end
+        end
+    end
     local ok, snacks = pcall(require, "snacks")
     if not (ok and snacks.picker) then
         vim.ui.select(items, {
             prompt = "AI backend",
             format_item = function(item)
-                return string.format("[%s] %s%s", item.kind, item.label, item.available and "" or " (unavailable)")
+                return string.format("[%s] %s%s", item.kind, item.label, item.note and (" · " .. item.note) or "")
             end,
         }, function(item)
             if item then
-                M.open(item)
+                M.open(item, root)
             end
         end)
         return
@@ -206,7 +222,7 @@ function M.pick()
             picker:close()
             if entry then
                 vim.schedule(function()
-                    M.open(entry.backend)
+                    M.open(entry.backend, root)
                 end)
             end
         end,

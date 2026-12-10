@@ -408,6 +408,7 @@ Dùng `:TermGitPush` để push hoặc `:TermGitPushF` để push với
 | `Space al` / `Space at` / `Space aR` | Visual | Giải thích lỗi / sinh test / refactor |
 | `Space ac` | Normal/Visual | Thêm bình luận review |
 | `Space ai` / `Space an` | Normal/Visual | Bật/tắt chat / chat mới |
+| `Space aH` | Normal | Mở lại chat HTTP đã lưu của dự án hiện tại |
 | `Space aM` / `Space ao` | Normal | Đổi nhà cung cấp và model / model ACP và mức suy luận |
 | `/settings` | Chat | Mở chọn model/provider hoặc cài đặt effort và mode của ACP |
 | `Space av` / `Space aV` / `Space ax` | Normal | Xem thay đổi của agent / mọi thay đổi / file đã đổi |
@@ -459,6 +460,18 @@ Cần `codex` và `codex-acp` trong
 Chat HTTP tự bật nhóm tool `agent` nếu model hỗ trợ tool calling. Lệnh shell
 cần duyệt trước khi chạy; thay đổi file cần được xem lại. Agent ACP dùng tool
 và quyền riêng của agent đó.
+
+Chat mới dùng lại provider đã chọn gần nhất qua `Space aA` hoặc menu đổi
+provider trong chat. `Space aA` hiển thị provider mặc định và model, mức suy
+luận đã lưu. Mỗi provider nhớ model gần nhất và mức suy luận nếu
+agent ACP hỗ trợ. Mức suy luận được nhớ riêng cho từng model.
+
+Chat HTTP được lưu trên máy sau phản hồi đầu tiên. Dùng `Space aH` để xem
+lịch sử theo dự án, hoặc `/resume` trong chat HTTP để xem toàn bộ. Với ACP,
+dùng `/resume` trong chat mới nếu agent hỗ trợ. Với CLI, `Space aK` tiếp tục
+agent dùng gần nhất trong dự án hoặc mở menu chọn agent. Prompt và ngữ cảnh
+editor được gửi tới agent thuộc dự án của file nguồn. Để chỉ lưu thủ công bằng `/save`, đặt
+`vim.g.sungp_ai_chat_autosave = false` trong `lua/config/local.lua`.
 
 `/fetch` và công cụ `fetch_webpage` dùng MarkItDown. Cài bằng
 `uv tool install markitdown` và kiểm tra `markitdown` có trong `PATH`.

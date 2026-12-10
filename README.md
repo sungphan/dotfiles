@@ -37,6 +37,9 @@ and the Git hooks. `HOMEBREW_DOTFILES_MINIMAL=1` limits `--packages` to the
 required tools. Then follow [After linking](#-after-linking). The sections
 below are the same steps by hand, for MacPorts or distro packages.
 
+Bootstrap links into `~/.config`. If you use a different `XDG_CONFIG_HOME`,
+link the configs manually into the directories your tools read.
+
 Run every check with `tests/run.sh` (add `--all` for the Neovim tests that
 need language servers). GitHub Actions runs these checks and a fresh
 bootstrap on macOS and Ubuntu for pushes to `dev` and pull requests targeting

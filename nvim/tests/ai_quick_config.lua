@@ -17,6 +17,14 @@ package.loaded["integrations.ai_quick_config"] = nil
 settings = require("integrations.ai_quick_config")
 settings.state_file = fixture .. "/choice.json"
 assert(settings.get().name == "claude_personal" and settings.get().model == "my-model", "selection not persisted")
+local rename = vim.uv.fs_rename
+vim.uv.fs_rename = function()
+    return nil, "simulated rename failure"
+end
+local saved = settings.save({ kind = "CLI", name = "codex" })
+vim.uv.fs_rename = rename
+assert(not saved and settings.get().model == "my-model", "failed save replaced the previous selection")
+assert(#vim.fn.readdir(fixture) == 1, "failed save left a temporary file")
 vim.fn.writefile({ "broken json" }, settings.state_file)
 assert(settings.get() == nil, "invalid saved settings silently choose an account")
 assert(not pcall(settings.save, { kind = "CLI", name = "unrelated" }))

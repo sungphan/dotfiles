@@ -53,6 +53,26 @@ check_bootstrap() (
     export GIT_CONFIG_GLOBAL="$fixture/gitconfig"
     export GIT_CONFIG_NOSYSTEM=1
     : > "$GIT_CONFIG_GLOBAL"
+    if env HOME="$test_home" XDG_CONFIG_HOME="$fixture/custom-config" /bin/bash "$checkout/bootstrap.sh" > "$fixture/xdg" 2>&1; then
+        echo 'bootstrap accepted a different XDG_CONFIG_HOME' >&2
+        exit 1
+    fi
+    grep -Fq 'XDG_CONFIG_HOME points to' "$fixture/xdg" &&
+        test ! -e "$test_home/.config" || exit 1
+    unset XDG_CONFIG_HOME
+    mkdir "$fixture/no-stow" || exit 1
+    ln -s "$(command -v git)" "$fixture/no-stow/git" || exit 1
+    ln -s "$(command -v dirname)" "$fixture/no-stow/dirname" || exit 1
+    if ! env HOME="$test_home" PATH="$fixture/no-stow" /bin/bash "$checkout/bootstrap.sh" --dry-run > "$fixture/dry-run" 2>&1; then
+        cat "$fixture/dry-run" >&2
+        exit 1
+    fi
+    grep -Fq 'Stow is unavailable' "$fixture/dry-run" &&
+        grep -Fq 'would create ~/.config/nvim and link nvim' "$fixture/dry-run" &&
+        grep -Fq 'agents/install.sh' "$fixture/dry-run" &&
+        grep -Fq 'config --local core.hooksPath .githooks' "$fixture/dry-run" &&
+        test -z "$(ls -A "$test_home")" &&
+        ! git -C "$checkout" config --local --get core.hooksPath || exit 1
     mkdir "$fixture/bin" || exit 1
     printf '#!/bin/sh\nprintf "20261210-120000\\n"\n' > "$fixture/bin/date"
     chmod +x "$fixture/bin/date" || exit 1
@@ -107,7 +127,27 @@ check_bootstrap() (
         env HOME="$test_home" /bin/bash "$checkout/bootstrap.sh" &&
         test "$(ls "$test_home/.dotfiles-backup" | wc -l | tr -d ' ')" = 2 &&
         grep -lx existing "$test_home"/.dotfiles-backup/*/.zshrc >/dev/null &&
-        grep -lx 'second version' "$test_home"/.dotfiles-backup/*/.zshrc >/dev/null
+        grep -lx 'second version' "$test_home"/.dotfiles-backup/*/.zshrc >/dev/null || exit 1
+
+    mkdir "$fixture/file-home" "$fixture/file-home/.config" &&
+        printf 'blocking file\n' > "$fixture/file-home/.config/nvim" &&
+        env HOME="$fixture/file-home" /bin/bash "$checkout/bootstrap.sh" --dry-run > "$fixture/file-dry-run" &&
+        grep -Fq 'would back up ~/.config/nvim' "$fixture/file-dry-run" &&
+        test -f "$fixture/file-home/.config/nvim" &&
+        env HOME="$fixture/file-home" /bin/bash "$checkout/bootstrap.sh" &&
+        test -L "$fixture/file-home/.config/nvim/init.lua" &&
+        grep -Fxq 'blocking file' "$fixture/file-home"/.dotfiles-backup/*/.config/nvim
+)
+
+check_tmux() (
+    fixture="$(mktemp -d)" || exit 1
+    trap 'tmux -S "$fixture/socket" kill-server 2>/dev/null || true; rm -rf "$fixture"' EXIT
+    export HOME="$fixture"
+    mkdir -p "$fixture/.tmux/plugins/tpm" || exit 1
+    printf '#!/bin/sh\ntouch "$HOME/tpm-loaded"\n' > "$fixture/.tmux/plugins/tpm/tpm"
+    chmod +x "$fixture/.tmux/plugins/tpm/tpm" || exit 1
+    tmux -f /dev/null -S "$fixture/socket" start-server \; source-file "$repo/tmux/.tmux.conf" \; kill-server &&
+        test -f "$fixture/tpm-loaded"
 )
 
 check "shell syntax" shell_syntax
@@ -117,8 +157,7 @@ if command -v stow >/dev/null 2>&1; then
     check "bootstrap" check_bootstrap
 fi
 if command -v tmux >/dev/null 2>&1; then
-    socket="dotfiles-check-$$"
-    check "tmux config" tmux -f /dev/null -L "$socket" start-server \; source-file "$repo/tmux/.tmux.conf" \; kill-server
+    check "tmux config" check_tmux
 fi
 
 if command -v nvim >/dev/null 2>&1; then

@@ -50,6 +50,10 @@ print("PASS optional Exa credentials, Windows launch and deferred Copilot")
 
 local source = vim.api.nvim_create_buf(true, false)
 local created, connected, submitted, stopped = 0, false, 0, 0
+local share_code = true
+local chat_args
+local previous_config = package.loaded["codecompanion.config"]
+package.loaded["codecompanion.config"] = { can_send_code = function() return share_code end }
 local chat = {
     bufnr = source,
     adapter = { type = "acp" },
@@ -67,6 +71,7 @@ local chat = {
 }
 package.loaded["codecompanion"] = {
     chat = function(opts)
+        chat_args = opts
         created = created + 1
         opts.callbacks.on_created(chat)
         return chat
@@ -109,6 +114,53 @@ assert(vim.wait(1000, function()
     return submitted == 1
 end))
 assert(created == 2)
+share_code = false
+actions.ask_selection()
+assert(vim.wait(1000, function()
+    return submitted == 2
+end))
+assert(chat_args.user_prompt == "explain" and chat_args.stop_context_insertion)
+assert(not chat_args.context.code and not chat_args.context.is_visual)
+local selection_actions = actions.prompt_library()
+local selection = { mode = "v", is_visual = true, code = "print(1)" }
+for _, name in ipairs({
+    "Explain selection", "Fix selection", "Generate tests (chat)", "Refactor selection",
+    "Document selection", "Selection code workflow",
+}) do
+    local item = selection_actions[name]
+    assert(not item.condition(selection), name .. " is still available in the action palette")
+    for _, step in ipairs(item.opts.is_workflow and item.prompts or { item.prompts }) do
+        for _, prompt in ipairs(step) do
+            if prompt.role == "user" then
+                assert(prompt.opts.contains_code, name .. " can bypass the action palette check")
+            end
+        end
+    end
+end
+actions.run_selection_prompt("explain")
+assert(created == 3, "selection shortcut created another chat when code sharing was disabled")
+local previous_interactions = package.loaded["codecompanion.interactions"]
+local launched = false
+local interactions = { start = function() launched = true end }
+package.loaded["codecompanion.interactions"] = interactions
+actions.setup()
+share_code = true
+local workflow = selection_actions["Selection code workflow"]
+assert(workflow.condition(selection))
+assert(not workflow.condition({ mode = "n", is_visual = false, code = "print(1)" }))
+share_code = false
+interactions.start({ selected = vim.deepcopy(workflow), buffer_context = selection }, "workflow")
+assert(not launched, "workflow started after code sharing was disabled")
+share_code = true
+interactions.start({ selected = workflow, buffer_context = selection }, "workflow")
+assert(launched, "workflow was blocked even with sharing enabled")
+local before_submit = workflow.opts.callbacks.on_before_submit
+assert(before_submit(), "workflow cannot submit while code sharing is enabled")
+share_code = false
+assert(before_submit() == false, "workflow follow-up can submit after code sharing was disabled")
+print("PASS selection workflow checks code sharing between turns")
+package.loaded["codecompanion.interactions"] = previous_interactions
+package.loaded["codecompanion.config"] = previous_config
 print("PASS Stop cancels a queued ACP prompt; a new prompt still submits")
 
 local saved_context = package.loaded["codecompanion.utils.context"]

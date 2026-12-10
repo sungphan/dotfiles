@@ -51,8 +51,12 @@ package.loaded["codecompanion.utils.context"] = {
     end,
 }
 local chat_context
+local chat_args
+local share_code = true
+package.loaded["codecompanion.config"] = { can_send_code = function() return share_code end }
 package.loaded.codecompanion = {
     chat = function(opts)
+        chat_args = opts
         cwd, chat_context = vim.fn.getcwd(), opts.context
     end,
 }
@@ -62,8 +66,47 @@ answer("test")
 assert(cwd == b, "input callback loses source project")
 assert(chat_context.path == b .. "/source.lua", "input callback loses source file")
 vim.cmd.tabclose()
-quick_settings.get = cli_settings
 vim.api.nvim_buf_set_name(source, b .. "/source.lua")
+share_code = false
+vim.api.nvim_buf_set_lines(source, 0, -1, false, { "private code" })
+vim.cmd.normal({ args = { "ggV" }, bang = true })
+quick.ask()
+answer("A plain question")
+assert(chat_args.user_prompt == "A plain question" and chat_args.stop_context_insertion)
+assert(not chat_args.context.is_visual and not chat_args.context.code and #chat_args.context.lines == 0)
+vim.cmd.tabclose()
+vim.api.nvim_buf_set_lines(source, 0, -1, false, {})
+local previous_cwd = cwd
+quick.commit_message()
+assert(cwd == previous_cwd, "commit drafting queried Git with code sharing disabled")
+local pick = quick_settings.pick
+local choose
+share_code = true
+quick_settings.get = function() return nil end
+quick_settings.pick = function(callback) choose = callback end
+vim.api.nvim_buf_set_lines(source, 0, -1, false, { "private selection" })
+vim.cmd.normal({ args = { "ggV" }, bang = true })
+quick.ask()
+answer("Explain the issue")
+assert(choose, "Quick AI did not wait for the provider picker")
+share_code = false
+choose({ kind = "HTTP", name = "test" })
+assert(chat_args.user_prompt == "Explain the issue" and chat_args.stop_context_insertion)
+assert(not chat_args.context.is_visual and not chat_args.context.code)
+vim.cmd.tabclose()
+vim.api.nvim_buf_set_lines(source, 0, -1, false, {})
+share_code = true
+choose = nil
+quick.run("private staged diff", { requires_code = true })
+assert(choose, "commit draft did not wait for the provider picker")
+share_code = false
+local mock_backend = quick.backend
+quick.backend = function() error("commit draft reached CLI dispatch with sharing disabled") end
+choose({ kind = "CLI", name = "codex" })
+quick.backend = mock_backend
+quick_settings.pick = pick
+share_code = true
+quick_settings.get = cli_settings
 vim.ui.input = input
 print("PASS Quick AI preserves source project across UI changes")
 

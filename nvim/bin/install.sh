@@ -3,9 +3,25 @@ set -euo pipefail
 staging=''
 backup=''
 activated=0
+plugin_backup=''
+plugins_started=0
+install_lock=''
 finish() {
     local result=$?
     if ((result != 0)); then
+        if ((plugins_started)); then
+            if [[ -e $plugins || -L $plugins ]]; then
+                mv "$plugins" "$plugin_backup/failed" ||
+                    printf 'Could not move incomplete plugins at: %s\n' "$plugins" >&2
+            fi
+            if [[ -e $plugin_backup/lazy || -L $plugin_backup/lazy ]]; then
+                if [[ ! -e $plugins && ! -L $plugins ]] && mv "$plugin_backup/lazy" "$plugins"; then
+                    printf 'Restored previous plugins: %s\n' "$plugins" >&2
+                else
+                    printf 'Previous plugins are still saved at: %s\n' "$plugin_backup/lazy" >&2
+                fi
+            fi
+        fi
         local can_restore=1
         if ((activated)) && [[ -e $config_dir || -L $config_dir ]]; then
             local failed="$config_dir.install-failed-$(date +%Y%m%d-%H%M%S)-$$"
@@ -21,7 +37,9 @@ finish() {
             fi
         fi
     fi
+    if [[ -n $plugin_backup ]]; then rmdir "$plugin_backup" 2>/dev/null || :; fi
     if [[ -n $staging && -d $staging ]]; then rm -rf -- "$staging"; fi
+    if [[ -n $install_lock ]]; then rmdir "$install_lock"; fi
     return "$result"
 }
 trap finish EXIT
@@ -93,6 +111,12 @@ export SUNGP_INSTALL_JAVA_HOME="$JAVA_HOME"
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/nvim"
 data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/nvim"
 repo=https://github.com/sung2708/nvim-config.git
+mkdir -p "$data_dir"
+if ! mkdir "$data_dir/install.lock"; then
+    printf 'Could not lock the install. Check for another installer before removing %s.\n' "$data_dir/install.lock" >&2
+    exit 1
+fi
+install_lock="$data_dir/install.lock"
 mkdir -p "$(dirname "$config_dir")"
 if [[ -d $config_dir/.git ]] && [[ $(git -C "$config_dir" remote get-url origin) =~ github.com[:/]sung2708/nvim-config(\.git)?$ ]]; then
     [[ -f $config_dir/bin/bootstrap.lua ]] || { echo 'Update this checkout to include bin/bootstrap.lua, then rerun.' >&2; exit 1; }
@@ -114,6 +138,13 @@ unset VIMINIT EXINIT
 npm install --prefix "$data_dir/nvim-config/toolchain" --no-audit --no-fund --save-exact tree-sitter-cli@0.26.11
 export PATH="$data_dir/nvim-config/toolchain/node_modules/tree-sitter-cli:$data_dir/nvim-config/toolchain/node_modules/.bin:$PATH"
 export SUNGP_INSTALL_PATH="$data_dir/nvim-config/toolchain/node_modules/tree-sitter-cli:$data_dir/nvim-config/toolchain/node_modules/.bin:$SUNGP_INSTALL_PATH"
+plugins="$data_dir/lazy"
+plugin_backup=$(mktemp -d "$data_dir/lazy-backup.XXXXXX")
+if [[ -e $plugins || -L $plugins ]]; then
+    mv "$plugins" "$plugin_backup/lazy"
+    printf 'Previous plugins saved at: %s\n' "$plugin_backup/lazy"
+fi
+plugins_started=1
 # No Python remote plugins are used, so no pynvim provider is installed;
 # the config keeps the Python provider off for faster .py startup.
 nvim --headless -u NONE -i NONE -l "$config_dir/bin/bootstrap.lua" --plugins

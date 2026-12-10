@@ -30,6 +30,13 @@ for arg in "$@"; do
     esac
 done
 
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+if [ "${config_home%/}" != "$HOME/.config" ] && [ ! "$config_home" -ef "$HOME/.config" ]; then
+    printf 'Bootstrap links configs under %s, but XDG_CONFIG_HOME points to %s. Unset XDG_CONFIG_HOME to use the standard path, or install into your custom path manually.\n' \
+        "$HOME/.config" "$config_home" >&2
+    exit 1
+fi
+
 if [ -L "$HOME/.config" ]; then
     echo 'Bootstrap requires a real ~/.config directory. Review the symlink and move it aside before retrying.' >&2
     exit 1
@@ -130,6 +137,8 @@ link_package() {
             printf '    ok   %s (directory link)\n' "${target/#$HOME/$tilde}"
             return
         fi
+    fi
+    if [ -L "$target" ] || { [ -e "$target" ] && [ ! -d "$target" ]; }; then
         backup_path "$target" "$2"
         if [ "$dry_run" = 1 ]; then
             printf '    would create %s and link %s\n' "${target/#$HOME/$tilde}" "$package"
@@ -143,11 +152,13 @@ link_package() {
         return
     fi
 
-    local conflict
-    while IFS= read -r conflict; do
-        [ -n "$conflict" ] || continue
-        backup_path "$target/$conflict" "$sub$conflict"
-    done < <(stow_conflicts "$package" "$target")
+    if [ "$have_stow" = 1 ]; then
+        local conflict
+        while IFS= read -r conflict; do
+            [ -n "$conflict" ] || continue
+            backup_path "$target/$conflict" "$sub$conflict"
+        done < <(stow_conflicts "$package" "$target")
+    fi
 
     if [ "$dry_run" = 1 ]; then
         printf '    would link %s -> %s\n' "$package" "${target/#$HOME/$tilde}"
@@ -180,12 +191,19 @@ enable_git_hooks() {
 [ "$packages" = 1 ] && install_packages
 [ "$shell" = 1 ] && install_shell
 
-for tool in git stow; do
-    if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "$tool is required. Install it first, or run ./bootstrap.sh --packages." >&2
+if ! command -v git >/dev/null 2>&1; then
+    echo 'git is required. Install it first, or run ./bootstrap.sh --packages.' >&2
+    exit 1
+fi
+have_stow=1
+if ! command -v stow >/dev/null 2>&1; then
+    if [ "$dry_run" = 0 ]; then
+        echo 'stow is required. Install it first, or run ./bootstrap.sh --packages.' >&2
         exit 1
     fi
-done
+    have_stow=0
+    notes+=("Stow is unavailable. This preview lists planned links but cannot check for file conflicts.")
+fi
 
 say "Linking configs"
 # A real ~/.config first: otherwise stowing tmux (which has .config/tmux) folds
