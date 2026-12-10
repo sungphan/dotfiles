@@ -53,6 +53,10 @@ check_bootstrap() (
     export GIT_CONFIG_GLOBAL="$fixture/gitconfig"
     export GIT_CONFIG_NOSYSTEM=1
     : > "$GIT_CONFIG_GLOBAL"
+    mkdir "$fixture/bin" || exit 1
+    printf '#!/bin/sh\nprintf "20261210-120000\\n"\n' > "$fixture/bin/date"
+    chmod +x "$fixture/bin/date" || exit 1
+    export PATH="$fixture/bin:$PATH"
     linked_config="$fixture/other-checkout"
     mkdir -p "$linked_config/nvim" || exit 1
     printf 'untouched\n' > "$linked_config/nvim/init.lua"
@@ -97,7 +101,13 @@ check_bootstrap() (
         env HOME="$test_home" /bin/bash "$checkout/bootstrap.sh" &&
         ! git -C "$checkout" config --get core.hooksPath &&
         test -x "$checkout/.git/hooks/pre-commit" &&
-        test "$(ls "$test_home/.dotfiles-backup" | wc -l | tr -d ' ')" = 1
+        test "$(ls "$test_home/.dotfiles-backup" | wc -l | tr -d ' ')" = 1 &&
+        unlink "$test_home/.zshrc" &&
+        printf 'second version\n' > "$test_home/.zshrc" &&
+        env HOME="$test_home" /bin/bash "$checkout/bootstrap.sh" &&
+        test "$(ls "$test_home/.dotfiles-backup" | wc -l | tr -d ' ')" = 2 &&
+        grep -lx existing "$test_home"/.dotfiles-backup/*/.zshrc >/dev/null &&
+        grep -lx 'second version' "$test_home"/.dotfiles-backup/*/.zshrc >/dev/null
 )
 
 check "shell syntax" shell_syntax

@@ -1,10 +1,7 @@
--- One-shot answers using a saved provider/profile/model, separate from chat history.
+-- Quick agent prompts use a saved provider/profile/model; commit drafts stay one-shot.
 local M = {}
-
-local function project_root()
-    local ok, project = pcall(require, "helper.project")
-    return ok and project.root() or vim.fn.getcwd()
-end
+local cli_sessions = setmetatable({}, { __mode = "v" })
+local project = require("integrations.ai_project")
 
 function M.backend(choice)
     choice = choice or require("integrations.ai_quick_config").get()
@@ -212,14 +209,14 @@ local function finish(view, success)
     end
 end
 
----Run a one-shot prompt and stream the answer into a float.
+---Run a one-shot answer prompt and stream it into a float.
 ---@param prompt string
 ---@param opts? { title?: string, cwd?: string, on_accept?: fun(text: string) }
 function M.run(prompt, opts)
     opts = opts or {}
     local settings = require("integrations.ai_quick_config")
     local choice = opts.config or settings.get()
-    local cwd = opts.cwd or project_root()
+    local cwd = opts.cwd or project.root()
     local origin = opts.origin or vim.api.nvim_get_current_win()
     local origin_buf = opts.origin_buf or vim.api.nvim_get_current_buf()
     if not choice then
@@ -343,29 +340,104 @@ function M.run(prompt, opts)
     return view, job
 end
 
----Ask a one-off question; in visual mode the selection is included.
+---Send a question or task to the saved agent; in visual mode, include the selection.
 function M.ask()
     local mode = vim.fn.mode()
-    local selection = ""
-    if mode == "v" or mode == "V" or mode == "\22" then
-        local lines = vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), { type = mode })
-        selection = table.concat(lines, "\n")
+    local is_visual = mode == "v" or mode == "V" or mode == "\22"
+    local context
+    local root = project.root()
+    if is_visual then
+        local first, last = vim.fn.getpos("v"), vim.fn.getpos(".")
+        local lines = vim.fn.getregion(first, last, { type = mode })
+        local positions = vim.fn.getregionpos(first, last, { type = mode })
         vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
+        context = require("codecompanion.utils.context").get(vim.api.nvim_get_current_buf())
+        context.mode, context.is_visual, context.is_normal = mode, true, false
+        context.lines, context.code = lines, table.concat(lines, "\n")
+        local start, finish = positions[1][1], positions[#positions][2]
+        context.start_line, context.start_col = start[2], start[3]
+        context.end_line, context.end_col = finish[2], finish[3]
+    else
+        context = require("codecompanion.utils.context").get(vim.api.nvim_get_current_buf())
     end
-    local filetype = vim.bo.filetype
-    local file = vim.fn.expand("%:.")
-    local cwd = project_root()
-    local origin, origin_buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+    local file = context.path ~= "" and context.path or "the current buffer"
 
-    vim.ui.input({ prompt = "Quick AI: " }, function(question)
+    vim.ui.input({ prompt = "AI request (question or task): " }, function(question)
         if not question or vim.trim(question) == "" then
             return
         end
-        local prompt = question
-        if selection ~= "" then
-            prompt = string.format("%s\n\nCode from %s:\n````%s\n%s\n````", question, file, filetype, selection)
+        local prompt = string.format(
+            "Project root: `%s`. In `%s` near line %d, handle this request. If it is a question, answer it; if it asks for a change, make the change in the project and summarize what you did.\n\n%s",
+            root,
+            file,
+            context.start_line,
+            question
+        )
+
+        local settings = require("integrations.ai_quick_config")
+        local function start_agent(choice)
+            if choice.kind == "CLI" and not M.backend(choice) then
+                vim.notify("Selected Quick AI CLI is not installed: " .. choice.name, vim.log.levels.ERROR)
+                return
+            end
+
+            if project.cwd() ~= root then
+                vim.cmd.tabnew()
+                vim.cmd.tcd({ args = { root } })
+            end
+            context.relative_path = vim.fs.relpath(root, context.path) or context.path
+
+            if choice.kind == "HTTP" then
+                require("codecompanion").chat({
+                    params = { adapter = choice.name, model = choice.model },
+                    context = context,
+                    user_prompt = prompt,
+                    auto_submit = true,
+                })
+                return
+            end
+
+            local cli = require("codecompanion.interactions.cli")
+            local resolved = cli.resolve_editor_context(prompt .. "\n\n#{this}", context)
+            -- The terminal can change models without reporting its selection to Neovim.
+            local key = not choice.model and vim.json.encode({ root, choice.name })
+            local session = key and cli_sessions[key]
+            if not require("integrations.ai_context").terminal_in_project(root, session and session.bufnr) then
+                local agent = require("codecompanion.config").interactions.cli.agents[choice.name]
+                if not agent then
+                    vim.notify("Selected Quick AI CLI is not configured: " .. choice.name, vim.log.levels.ERROR)
+                    return
+                end
+                local args = agent.args
+                if choice.model then
+                    agent.args = vim.list_extend(vim.deepcopy(args or {}), { "--model", choice.model })
+                end
+                local ok, instance = pcall(cli.create, { agent = choice.name })
+                agent.args = args
+                if not ok then
+                    vim.notify("Could not start the Quick AI CLI: " .. tostring(instance), vim.log.levels.ERROR)
+                    return
+                end
+                session = instance
+                if key then
+                    cli_sessions[key] = session
+                end
+            end
+            if not session then
+                vim.notify("Could not start the Quick AI CLI", vim.log.levels.ERROR)
+                return
+            end
+            session.ui:open()
+            session:send(resolved, { submit = true })
+            session:focus()
         end
-        M.run(prompt, { title = "Quick AI", cwd = cwd, origin = origin, origin_buf = origin_buf })
+
+        local choice = settings.get()
+        if choice then
+            start_agent(choice)
+        else
+            settings.pick(start_agent)
+        end
     end)
 end
 

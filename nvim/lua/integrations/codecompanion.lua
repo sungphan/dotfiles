@@ -484,12 +484,19 @@ function M.prompt_library()
             prompts = {
                 {
                     role = "system",
-                    content = "Identify issues, outline a focused fix, then provide corrected code and a short explanation. Preserve intended public behavior.",
+                    content = "Identify the issue and apply a focused fix directly to the selected file using the available editing tools. Preserve intended public behavior. If the file cannot be edited safely, explain why and provide the corrected code instead.",
                 },
                 {
                     role = "user",
                     content = function(context)
-                        return "Fix this selected code:\n\n" .. code_fence(context)
+                        local path = context.path ~= "" and context.path or "the current unnamed buffer"
+                        return string.format(
+                            "Fix the selected code in `%s` (lines %d–%d):\n\n%s",
+                            path,
+                            context.start_line,
+                            context.end_line,
+                            code_fence(context)
+                        )
                     end,
                 },
             },
@@ -527,20 +534,26 @@ function M.prompt_library()
             prompts = {
                 {
                     role = "system",
-                    content = "Write practical, maintainable unit tests. Choose the project-appropriate test framework and cover ordinary, edge, and failure cases.",
+                    content = "Write practical, maintainable unit tests in the project using the available editing tools. Choose the project-appropriate test framework and cover ordinary, edge, and failure cases. If the project or target cannot be identified safely, explain what is missing and provide the tests instead.",
                 },
                 {
                     role = "user",
                     content = function(context)
-                        return "Plan and generate tests for this selected code. State the test plan briefly, then provide the tests:\n\n"
-                            .. code_fence(context)
+                        local path = context.path ~= "" and context.path or "the current unnamed buffer"
+                        return string.format(
+                            "Add tests for this selected code from `%s` (lines %d–%d). Briefly summarize the tests you add:\n\n%s",
+                            path,
+                            context.start_line,
+                            context.end_line,
+                            code_fence(context)
+                        )
                     end,
                 },
             },
         },
         ["Refactor selection"] = {
             interaction = "chat",
-            description = "Propose a focused refactor for the selected code",
+            description = "Apply a focused refactor to the selected code",
             opts = {
                 alias = "refactor_selection",
                 auto_submit = true,
@@ -551,19 +564,26 @@ function M.prompt_library()
             prompts = {
                 {
                     role = "system",
-                    content = "Recommend focused refactors that improve clarity, correctness, or maintainability without changing intended behavior. Call out risks before showing code.",
+                    content = "Apply a focused refactor to the selected file using the available editing tools. Improve clarity, correctness, or maintainability without changing intended behavior. Summarize the change and any risk after editing. If the file cannot be edited safely, explain why and provide the refactor instead.",
                 },
                 {
                     role = "user",
                     content = function(context)
-                        return "Review and refactor this selected code:\n\n" .. code_fence(context)
+                        local path = context.path ~= "" and context.path or "the current unnamed buffer"
+                        return string.format(
+                            "Refactor the selected code in `%s` (lines %d–%d):\n\n%s",
+                            path,
+                            context.start_line,
+                            context.end_line,
+                            code_fence(context)
+                        )
                     end,
                 },
             },
         },
         ["Document selection"] = {
             interaction = "chat",
-            description = "Write documentation for the selected code",
+            description = "Update documentation for the selected code in its file",
             opts = {
                 alias = "document_selection",
                 auto_submit = true,
@@ -574,12 +594,19 @@ function M.prompt_library()
             prompts = {
                 {
                     role = "system",
-                    content = "Write concise documentation in the style appropriate to the source language. Cover purpose, inputs, outputs, errors, and side effects when relevant.",
+                    content = "Update concise documentation directly in the selected file using the available editing tools. Match the source language and project style. Cover purpose, inputs, outputs, errors, and side effects when relevant. If the file cannot be edited safely, explain why and provide the documentation instead.",
                 },
                 {
                     role = "user",
                     content = function(context)
-                        return "Document this selected code:\n\n" .. code_fence(context)
+                        local path = context.path ~= "" and context.path or "the current unnamed buffer"
+                        return string.format(
+                            "Update documentation for the selected code in `%s` (lines %d–%d):\n\n%s",
+                            path,
+                            context.start_line,
+                            context.end_line,
+                            code_fence(context)
+                        )
                     end,
                 },
             },
@@ -623,7 +650,15 @@ function M.prompt_library()
                 {
                     {
                         role = "user",
-                        content = "Now provide the revised code and concise verification guidance.",
+                        content = function(context)
+                            local path = context.path ~= "" and context.path or "the current unnamed buffer"
+                            return string.format(
+                                "Apply the agreed implementation directly in `%s` (lines %d–%d), run the focused project checks, and summarize changed files and results. If the file cannot be edited safely, explain why and provide the revised code instead.",
+                                path,
+                                context.start_line,
+                                context.end_line
+                            )
+                        end,
                         opts = {
                             auto_submit = true,
                         },

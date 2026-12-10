@@ -1,16 +1,32 @@
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
 
 if not vim.uv.fs_stat(lazypath) then
+    local lockfile = vim.fn.stdpath("config") .. "/lazy-lock.json"
+    local lock = vim.json.decode(table.concat(vim.fn.readfile(lockfile), "\n"))
+    local commit = assert(lock["lazy.nvim"] and lock["lazy.nvim"].commit, "lazy.nvim is missing from " .. lockfile)
+    vim.fn.mkdir(vim.fs.dirname(lazypath), "p")
+    local checkout = assert(vim.uv.fs_mkdtemp(lazypath .. ".XXXXXX"))
     local output = vim.fn.system({
         "git",
         "clone",
         "--filter=blob:none",
-        "--branch=stable",
+        "--no-checkout",
         "https://github.com/folke/lazy.nvim.git",
-        lazypath,
+        checkout,
     })
+    if vim.v.shell_error == 0 then
+        output = vim.fn.system({ "git", "-C", checkout, "checkout", "--detach", commit })
+    end
     if vim.v.shell_error ~= 0 then
+        vim.fn.delete(checkout, "rf")
         error("Failed to install lazy.nvim:\n" .. output)
+    end
+    local installed, err = vim.uv.fs_rename(checkout, lazypath)
+    if not installed then
+        vim.fn.delete(checkout, "rf")
+        if not vim.uv.fs_stat(lazypath) then
+            error("Failed to place lazy.nvim: " .. tostring(err))
+        end
     end
 end
 

@@ -174,6 +174,18 @@ local function change_acp_session_options()
     end)
 end
 
+local function open_chat_settings(chat)
+    with_ready_acp_session(chat, function(ready_chat)
+        if ready_chat.adapter.type == "acp" then
+            require("codecompanion.interactions.chat.slash_commands.builtin.acp_session_options")
+                .new({ Chat = ready_chat })
+                :execute()
+        else
+            require("codecompanion.interactions.chat.keymaps.change_adapter").callback(ready_chat)
+        end
+    end)
+end
+
 local function open_review_diff(target)
     vim.api.nvim_cmd({
         cmd = "DiffviewOpen",
@@ -392,14 +404,14 @@ return {
                 function() require("integrations.ai_quick_config").pick() end,
                 desc = "AI: Quick Provider / Model",
             },
-            -- One-shot answers using the saved provider/profile/model
+            -- Route questions and coding tasks to the saved chat or CLI agent.
             {
                 "<leader>a/",
                 function()
                     quick().ask()
                 end,
                 mode = { "n", "v" },
-                desc = "AI: Quick Answer",
+                desc = "AI Agent: Ask or Act",
             },
             {
                 "<leader>aG",
@@ -456,6 +468,7 @@ return {
                 hidden = ai_adapters.hidden_http(),
             })
             require("codecompanion").setup(opts)
+            require("integrations.ai_project").setup()
             vim.api.nvim_create_autocmd("User", {
                 pattern = "CodeCompanionChatModel",
                 callback = function(event)
@@ -653,7 +666,18 @@ return {
                 },
                 chat = {
                     adapter = "codex",
+                    tools = {
+                        opts = {
+                            default_tools = { "agent" },
+                            approval_mode = "ask",
+                        },
+                    },
                     slash_commands = {
+                        settings = {
+                            description = "Open this chat's provider, model or agent session settings",
+                            callback = open_chat_settings,
+                            opts = { contains_code = false },
+                        },
                         skill = {
                             description = "Add a skill (works with ACP agents too)",
                             callback = ai_skills.slash_command,

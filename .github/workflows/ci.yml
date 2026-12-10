@@ -27,7 +27,7 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install stow
         run: |
@@ -55,7 +55,9 @@ jobs:
     name: Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
 
       - name: Install tools
         run: |
@@ -71,8 +73,22 @@ jobs:
           curl -fsSL "https://github.com/junegunn/fzf/releases/download/v${FZF_VERSION}/fzf-${FZF_VERSION}-linux_amd64.tar.gz" |
             sudo tar -xz -C /usr/local/bin fzf
 
+      - name: Scan changed commits for secrets
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          range="$HEAD_SHA"
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
+            if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+              git fetch --no-tags origin "$BASE_SHA"
+            fi
+            range="$BASE_SHA..$HEAD_SHA"
+          fi
+          gitleaks git --redact --no-banner --log-opts="$range" .
+
       - name: Cache Neovim plugins
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.local/share/nvim/lazy
           key: nvim-plugins-${{ runner.os }}-${{ hashFiles('nvim/lazy-lock.json') }}
@@ -81,6 +97,7 @@ jobs:
         run: |
           mkdir -p ~/.config
           ln -s "$GITHUB_WORKSPACE/nvim" ~/.config/nvim
+          DOTFILES_TEST_FRESH_LAZY=1 XDG_DATA_HOME="$RUNNER_TEMP/fresh-nvim-data" nvim --headless -u NONE -i NONE -l nvim/tests/lazy_bootstrap.lua
           nvim --headless "+Lazy! restore" +qa
           git checkout -- nvim/lazy-lock.json
 

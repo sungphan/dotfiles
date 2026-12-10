@@ -123,7 +123,8 @@ xem [cách làm mới PATH của tmux](../README.md#refresh-tmux-path).
 
 ## Sau khi cài
 
-1. Mở Neovim, chạy `:ConfigHealth` để kiểm tra cấu hình và các công cụ.
+1. Chạy `nvim --headless "+Lazy! restore" +qa` để cài plugin theo lockfile.
+   Mở Neovim, chạy `:ConfigHealth` để kiểm tra cấu hình và các công cụ.
 2. Nếu Copilot yêu cầu đăng nhập, chạy `:LspCopilotSignIn` một lần (đã đăng
    nhập trong copilot.vim hoặc VS Code thì dùng lại được).
 3. Chọn theme bằng `Space ut`; theme đó sẽ thành mặc định.
@@ -403,18 +404,19 @@ Dùng `:TermGitPush` để push hoặc `:TermGitPushF` để push với
 | `Space aa` / `Space a?` | Normal | Bảng hành động |
 | `Space aa` | Visual | Thêm vùng chọn vào chat |
 | `Space am` | Visual | Menu cho vùng chọn (Hỏi, Giải thích, Sửa, Test, …) |
-| `Space aq` / `Space ae` / `Space af` | Visual | Hỏi / giải thích / sửa vùng chọn |
+| `Space aq` / `Space ae` / `Space af` | Visual | Hỏi / giải thích / sửa vùng chọn trực tiếp trong file |
 | `Space al` / `Space at` / `Space aR` | Visual | Giải thích lỗi / sinh test / refactor |
 | `Space ac` | Normal/Visual | Thêm bình luận review |
 | `Space ai` / `Space an` | Normal/Visual | Bật/tắt chat / chat mới |
 | `Space aM` / `Space ao` | Normal | Đổi nhà cung cấp và model / model ACP và mức suy luận |
+| `/settings` | Chat | Mở chọn model/provider hoặc cài đặt effort và mode của ACP |
 | `Space av` / `Space aV` / `Space ax` | Normal | Xem thay đổi của agent / mọi thay đổi / file đã đổi |
 | `Space ar` / `Space aS` | Normal | Làm mới cache / dừng yêu cầu |
 | `Space aj` | Normal / Visual | Thêm skill vào chat / chạy skill trên vùng chọn (hoặc `/skill`) |
 | `Space ag` | Normal/Visual | Sửa inline (`:CodeCompanion`, adapter HTTP) |
 | `Space aw` | Normal | Workflow feature (kế hoạch → làm → kiểm tra) |
 | `Space a,` | Normal | Chọn và nhớ provider/profile/model Quick AI, hoặc lấy cấu hình chat đang mở |
-| `Space a/` | Normal/Visual | Hỏi nhanh bằng provider/model đã chọn |
+| `Space a/` | Normal/Visual | Gửi câu hỏi hoặc tác vụ code tới chat/CLI agent đã chọn |
 | `Space aG` | Normal | Viết commit message cho thay đổi đã stage |
 | `Space ak` / `Space aK` | Normal/Visual | Gửi prompt cho CLI agent / tiếp tục phiên cũ |
 | `Space a.` | Normal/Visual | Gửi buffer hoặc vùng chọn sang CLI agent |
@@ -429,23 +431,34 @@ Tài liệu đầy đủ về workflow AI (kiến trúc, workflow, phím, MCP, k
 [`../agents/skills`](../agents/skills).
 
 Quick AI (`a/` và `aG`) dùng chung lựa chọn được lưu trong thư mục state của Neovim.
-Lần đầu sẽ hỏi provider/model; `Space a,` để đổi. “Use this chat” chỉ lấy
+`a/` mở chat với provider HTTP hoặc terminal tương tác với CLI agent, để agent
+trả lời câu hỏi hoặc thực hiện tác vụ code.
+`a/` mở tab riêng nếu thư mục làm việc hiện tại khác gốc dự án.
+Tool của chat HTTP bị chặn nếu thư mục làm việc khác gốc dự án lúc chạy.
+Quick AI dùng lại phiên CLI theo dự án và agent khi để model mặc định.
+Nếu chọn model cụ thể, mỗi yêu cầu mở một phiên CLI mới.
+Lần đầu sẽ hỏi provider/model. Dùng `Space a,` để đổi. “Use this chat” chỉ lấy
 provider/profile/model của chat đang mở, không lấy lịch sử hay tự theo các lần
 đổi chat sau đó. Không lưu credentials và không tự đổi tài khoản khi lỗi.
 HTTP dùng adapter CodeCompanion; CLI hỗ trợ Claude Personal, Claude mặc định và
-Codex. Với CLI, chọn model từ chat đã kết nối hoặc nhập model ID trực tiếp.
+Codex. `aG` vẫn tạo nhanh commit message. Với CLI, chọn model từ chat đã kết
+nối hoặc nhập model ID trực tiếp.
 
 Menu chỉ hiện provider có API key hoặc CLI đã cài. Copilot dùng đăng nhập riêng. CLI vẫn cần thông tin xác thực.
-Trong popup, Enter chỉ nhận kết quả sau khi yêu cầu thành công. Nếu cửa sổ gốc
-đã đổi file hoặc buffer không cho chỉnh sửa, kết quả được copy. Với `aG`, Enter chèn vào buffer commit của đúng
+Với `aG`, Enter chèn vào buffer commit của đúng
 repo nếu buffer đang mở và cho chỉnh sửa, hoặc copy vào clipboard. Đóng popup bằng `q`, Esc hoặc `:quit` sẽ hủy yêu cầu đang chạy.
 
 Trong chat: `Enter` hoặc `Ctrl+s` để gửi, `q` dừng, `ga` đổi model, `?` xem
-mọi phím của chat, `#{buffer}` thêm file đang mở, `/file` và `/buffer` chọn
-ngữ cảnh, `Space aP` dán ảnh từ clipboard. Dùng `Space ap` để mở `/file`
-và chọn ảnh trên máy.
+mọi phím của chat, `/settings` mở chọn model/provider hoặc cài đặt phiên ACP,
+`#{buffer}` thêm file đang mở, `/file` và `/buffer` chọn ngữ cảnh,
+`Space aP` dán ảnh từ clipboard. Dùng `Space ap` để mở `/file` và chọn ảnh
+trên máy.
 Cần `codex` và `codex-acp` trong
 `PATH` (chạy `codex login` một lần nếu dùng nhà cung cấp ChatGPT).
+
+Chat HTTP tự bật nhóm tool `agent` nếu model hỗ trợ tool calling. Lệnh shell
+cần duyệt trước khi chạy; thay đổi file cần được xem lại. Agent ACP dùng tool
+và quyền riêng của agent đó.
 
 `/fetch` và công cụ `fetch_webpage` dùng MarkItDown. Cài bằng
 `uv tool install markitdown` và kiểm tra `markitdown` có trong `PATH`.

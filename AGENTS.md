@@ -30,6 +30,8 @@ sharing the Catppuccin Mocha palette. Each top-level folder is linked into
 
 ## Testing
 
+Keep tests, generated AI reports, and internal AI instructions on `dev`.
+
 Run every check from the repository root:
 
 ```bash

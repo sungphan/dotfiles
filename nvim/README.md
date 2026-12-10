@@ -139,7 +139,8 @@ when needed. `pngpaste` on macOS is optional for pasting images into chat.
 
 ## After installing
 
-1. Open Neovim and run `:ConfigHealth` — it checks this configuration and its
+1. Run `nvim --headless "+Lazy! restore" +qa` to restore the locked plugins.
+   Open Neovim and run `:ConfigHealth` — it checks this configuration and its
    external tools.
 2. Run `:LspCopilotSignIn` once if Copilot asks you to sign in (an existing
    copilot.vim/VS Code sign-in is reused).
@@ -437,18 +438,19 @@ Use `:TermGitPush` to push or `:TermGitPushF` to push with
 | `Space aa` / `Space a?` | Normal | Action palette |
 | `Space aa` | Visual | Add the selection to the chat |
 | `Space am` | Visual | Selection menu (Ask, Explain, Fix, Tests, …) |
-| `Space aq` / `Space ae` / `Space af` | Visual | Ask / explain / fix the selection |
+| `Space aq` / `Space ae` / `Space af` | Visual | Ask / explain / fix the selection in its file |
 | `Space al` / `Space at` / `Space aR` | Visual | Explain diagnostics / generate tests / refactor |
 | `Space ac` | Normal/Visual | Add a review comment |
 | `Space ai` / `Space an` | Normal/Visual | Toggle chat / new chat |
 | `Space aM` / `Space ao` | Normal | Change provider and model / ACP model and effort |
+| `/settings` | Chat | Open model/provider or ACP effort and mode settings |
 | `Space av` / `Space aV` / `Space ax` | Normal | Review agent changes / all changes / changed files |
 | `Space ar` / `Space aS` | Normal | Refresh cache / stop the request |
 | `Space aj` | Normal / Visual | Add a skill to the chat / run a skill on the selection (also `/skill`) |
 | `Space ag` | Normal/Visual | Inline edit (`:CodeCompanion`, HTTP adapter) |
 | `Space aw` | Normal | Feature workflow (plan → implement → verify) |
 | `Space a,` | Normal | Choose and save Quick AI provider/profile/model, or copy this chat’s settings |
-| `Space a/` | Normal/Visual | Quick answer using the saved provider/model |
+| `Space a/` | Normal/Visual | Send a question or coding task to the saved chat/CLI agent |
 | `Space aG` | Normal | Commit message for staged changes |
 | `Space ak` / `Space aK` | Normal/Visual | Prompt the CLI agent / resume its session |
 | `Space a.` | Normal/Visual | Send the buffer or selection to the CLI agent |
@@ -463,24 +465,34 @@ Full AI workflow docs — architecture, workflows, keymaps, MCP, validation:
 [`../agents/skills`](../agents/skills).
 
 Quick AI (`a/` and `aG`) shares one saved selection in Neovim’s state directory.
-The first request asks you to choose; `Space a,` changes it. “Use this chat”
+`a/` opens an HTTP chat or CLI terminal, so the selected agent can answer
+questions or act on coding tasks. It opens a separate tab when the working
+directory differs from the project root. HTTP chat tools stop if Neovim's
+working directory differs from that root when a tool runs. Quick AI reuses
+sessions by project and agent for CLI defaults. Picking a specific model
+starts a fresh CLI session. The first request asks you to choose;
+`Space a,` changes it. “Use this chat”
 copies only the current chat’s provider/profile/model, not its history, and
 does not follow later chat changes. No credentials are saved and an unavailable
 provider never falls back to another account. HTTP uses CodeCompanion’s adapter;
-CLI quick answers support Claude Personal, Claude default and Codex. For CLI
+`aG` remains a one-shot commit-message draft. For CLI
 models, use the connected chat’s model list or enter the model ID manually.
 
 The picker shows providers with an API key or an installed CLI. GitHub Copilot
-uses its own sign-in. An installed CLI still needs working credentials. Press
-Enter after a successful response to insert it. If the source window changed
-files or its buffer cannot be edited, the answer is copied. For `aG`, Enter inserts into an open, editable commit buffer
+uses its own sign-in. An installed CLI still needs working credentials. For
+`aG`, Enter inserts into an open, editable commit buffer
 for the same repository or copies the message. Closing the popup with `q`, Esc or `:quit` cancels a pending request.
 
 In a chat: `Enter` or `Ctrl+s` sends, `q` stops, `ga` changes the model, `?`
-lists every chat key, `#{buffer}` adds the current file, `/file` and `/buffer`
-pick context, and `Space aP` pastes a clipboard image. Use `Space ap` to
-open `/file` and select an image on disk. Requires `codex` and
+lists every chat key, `/settings` opens model/provider or ACP session options,
+`#{buffer}` adds the current file, `/file` and `/buffer` pick context, and
+`Space aP` pastes a clipboard image. Use `Space ap` to open `/file` and select
+an image on disk. Requires `codex` and
 `codex-acp` on `PATH` (`codex login` once for a ChatGPT-backed provider).
+
+HTTP chats start with the `agent` tool group when the selected model supports
+tool calls. Shell commands ask before running, and file changes require review.
+ACP agents use their own tools and permission prompts.
 
 `/fetch` and the `fetch_webpage` tool use MarkItDown. Install it with
 `uv tool install markitdown` and make sure `markitdown` is on `PATH`.
