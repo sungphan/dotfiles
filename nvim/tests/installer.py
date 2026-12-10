@@ -1,6 +1,7 @@
 """Exercise the Unix installer without package installs or changing the real home."""
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -15,9 +16,13 @@ class InstallerTest(unittest.TestCase):
         self.home = Path(self.temp.name)
         self.tools = self.home / 'mock-bin'
         self.tools.mkdir()
+        # Only expose the utilities used by the fixture, so removing a mock
+        # package manager cannot fall through to one installed on the host.
+        for command in ('chmod', 'date', 'dirname', 'grep', 'mkdir', 'mktemp', 'mv', 'rm', 'rmdir', 'touch'):
+            self.tools.joinpath(command).symlink_to(shutil.which(command))
         self.log = self.home / 'calls'
         self.env = dict(os.environ, HOME=str(self.home), SHELL='/bin/bash',
-                        PATH=f'{self.tools}:/usr/bin:/bin', XDG_CONFIG_HOME=str(self.home / 'config'),
+                        PATH=str(self.tools), XDG_CONFIG_HOME=str(self.home / 'config'),
                         XDG_DATA_HOME=str(self.home / 'data'), MOCK_ROOT=str(self.home),
                         MOCK_LOG=str(self.log), MOCK_OS='Darwin', MOCK_ARCH='arm64')
         self.stub('id', 'echo 1000')
