@@ -41,16 +41,31 @@ local answer
 vim.ui.input = function(_, callback)
     answer = callback
 end
-quick.run = function(_, opts)
-    cwd = opts.cwd
+local cli_settings = quick_settings.get
+quick_settings.get = function()
+    return { kind = "HTTP", name = "test" }
 end
+package.loaded["codecompanion.utils.context"] = {
+    get = function(bufnr)
+        return { bufnr = bufnr, path = vim.api.nvim_buf_get_name(bufnr), start_line = 1 }
+    end,
+}
+local chat_context
+package.loaded.codecompanion = {
+    chat = function(opts)
+        cwd, chat_context = vim.fn.getcwd(), opts.context
+    end,
+}
 quick.ask()
 vim.api.nvim_buf_set_name(source, a .. "/source.lua")
 answer("test")
 assert(cwd == b, "input callback loses source project")
+assert(chat_context.path == b .. "/source.lua", "input callback loses source file")
+vim.cmd.tabclose()
+quick_settings.get = cli_settings
 vim.api.nvim_buf_set_name(source, b .. "/source.lua")
 vim.ui.input = input
-print("PASS quick answers preserve source project across UI changes")
+print("PASS Quick AI preserves source project across UI changes")
 
 local commit_a = vim.fn.bufadd(a .. "/.git/COMMIT_EDITMSG")
 vim.fn.bufload(commit_a)
