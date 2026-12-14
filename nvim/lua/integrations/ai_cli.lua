@@ -8,7 +8,7 @@ local function session_root(session)
         return
     end
     local cwd = vim.api.nvim_buf_get_name(session.bufnr):match("^term://(.-)//%d+:")
-    local directory = cwd and vim.uv.fs_realpath(cwd)
+    local directory = cwd and vim.uv.fs_realpath(vim.fs.normalize(cwd, { expand_env = false }))
     if directory then
         return require("helper.project").root_from_directory(directory) or directory
     end
