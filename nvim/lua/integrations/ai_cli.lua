@@ -4,14 +4,7 @@ local sessions = setmetatable({}, { __mode = "v" })
 local by_buffer = setmetatable({}, { __mode = "v" })
 
 local function session_root(session)
-    if not session or not vim.api.nvim_buf_is_valid(session.bufnr) then
-        return
-    end
-    local cwd = vim.api.nvim_buf_get_name(session.bufnr):match("^term://(.-)//%d+:")
-    local directory = cwd and vim.uv.fs_realpath(cwd)
-    if directory then
-        return require("helper.project").root_from_directory(directory) or directory
-    end
+    return session and require("helper.project").terminal_root(session.bufnr)
 end
 
 function M.find(root)

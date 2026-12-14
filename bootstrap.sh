@@ -30,6 +30,11 @@ for arg in "$@"; do
     esac
 done
 
+if [ -L "${HOME%/}" ]; then
+    echo 'Bootstrap requires a real home directory. Set HOME to the resolved path.' >&2
+    exit 1
+fi
+
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 if [ "${config_home%/}" != "$HOME/.config" ] && [ ! "$config_home" -ef "$HOME/.config" ]; then
     printf 'Bootstrap links configs under %s, but XDG_CONFIG_HOME points to %s. Unset XDG_CONFIG_HOME to use the standard path, or install into your custom path manually.\n' \

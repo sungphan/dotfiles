@@ -254,7 +254,6 @@ Run the corresponding Stow command again if a new file needs a link.
 nvim --headless "+Lazy! restore" +qa  # use the plugin revisions in lazy-lock.json
 bat cache --build      # register Catppuccin Mocha (bat + delta need it)
 gh auth login          # git over HTTPS logs in through gh
-git lfs install        # only if you installed git-lfs
 exec zsh               # reload; Powerlevel10k runs its wizard the first time
 ```
 
@@ -271,6 +270,8 @@ exec zsh               # reload; Powerlevel10k runs its wizard the first time
   install method that can replace the Stow setup with a standalone checkout.
 - **eza**: if `ls` is not in Catppuccin colours, add
   `export EZA_CONFIG_DIR="$HOME/.config/eza"` to your shell.
+- **Git LFS**: Run `git lfs install --local` inside each repository that uses LFS
+  to keep its settings out of the linked global Git config.
 - **git**: Set your identity before committing. Use repository-local settings
   or [conditional includes for your SSH aliases](nvim/docs/ai/WORKFLOW_GUIDE.md#task-review-and-commit).
 

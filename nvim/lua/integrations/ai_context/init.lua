@@ -40,7 +40,7 @@ local function absolute_path(path)
     if type(path) ~= "string" or path == "" then
         return nil
     end
-    path = vim.fs.normalize(path)
+    path = vim.fs.normalize(path, { expand_env = false })
     if path:sub(1, 1) == "/" or path:match("^%a:/") then
         local resolved = vim.uv.fs_realpath(path)
         local parent = not resolved and vim.uv.fs_realpath(vim.fs.dirname(path))
@@ -48,9 +48,15 @@ local function absolute_path(path)
     end
 end
 
-local function in_project(root, path)
+local function in_project(root, path, is_test)
     path = absolute_path(path)
-    return path and vim.fs.relpath(root, path) ~= nil and vim.fs.root(root, ".git") == vim.fs.root(path, ".git")
+    if not path or not vim.fs.relpath(root, path) then
+        return false
+    end
+    if is_test and path ~= root and vim.fn.isdirectory(path) == 0 then
+        path = vim.fs.dirname(path)
+    end
+    return (project.root_from_directory(path) or path) == root
 end
 
 ---neotest consumer: keeps a handle on the client so results can be read later.
@@ -109,7 +115,7 @@ function M.failed_tests(root)
                 and neotest_client:get_position(pos_id, { adapter = adapter_id })
             local path = position and position:data().path or pos_id:match("^(.-)::") or pos_id
             if matches[path] == nil then
-                matches[path] = in_project(root, path) == true
+                matches[path] = in_project(root, path, true)
             end
             if not matches[path] then
                 goto continue
@@ -224,11 +230,7 @@ end
 
 function M.terminal_in_project(root, bufnr)
     root = absolute_path(root)
-    if not root or not bufnr or bufnr <= 0 or not vim.api.nvim_buf_is_valid(bufnr) then
-        return false
-    end
-    local cwd = vim.api.nvim_buf_get_name(bufnr):match("^term://(.-)//%d+:")
-    return in_project(root, cwd)
+    return root ~= nil and project.terminal_root(bufnr) == root
 end
 
 function M.verify_cli_project(root, session)
