@@ -330,7 +330,7 @@ print("PASS HTTP providers, backend picker catalog and chat winbar")
 
 -- #{tests} and #{task} editor context
 local ai_context = require("integrations.ai_context")
-local test_root = vim.fn.getcwd()
+local test_root = require("helper.project").root_from_directory(vim.fn.getcwd()) or vim.fn.getcwd()
 local test_path = test_root .. "/test_a.py"
 local output_file = vim.fn.tempname()
 vim.fn.writefile({ "\27[31mAssertionError: 1 != 2\27[0m" }, output_file)
