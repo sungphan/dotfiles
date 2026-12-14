@@ -51,7 +51,7 @@ tasks = {
         id = 1,
         time_start = 200,
         name = "rerun build",
-        cwd = "/project/subdir",
+        cwd = "/project",
         status = "FAILURE",
         get_bufnr = function()
             return buf
@@ -68,8 +68,10 @@ tasks = {
         end,
     },
     { id = 3, name = "never started", status = "PENDING", cwd = "/project" },
-    { id = 4, name = "private build", status = "FAILURE", time_start = 300, cwd = "/project-other" },
+    { id = 4, name = "private build", status = "FAILURE", time_start = 300, cwd = "/project/private" },
 }
+results = { ["/project/private/test.go"] = { status = "failed", short = "private" } }
+assert(context.failed_tests("/project") == nil, "unmarked child test leaked")
 text = context.latest_task("/project")
 assert(
     text:find("rerun build", 1, true) and text:find("rerun failed", 1, true),
@@ -106,6 +108,12 @@ module:chat_render()
 assert(sent and sent:find("WORK_FAILURE", 1, true) and not sent:find("PERSONAL_FAILURE", 1, true))
 
 local terminal = vim.api.nvim_create_buf(false, true)
+local child = fixture .. "/child"
+vim.fn.mkdir(child, "p")
+vim.api.nvim_buf_set_name(terminal, "term://" .. child .. "//123:shell")
+assert(not context.terminal_in_project(fixture, terminal), "unmarked child terminal leaked")
+vim.fn.writefile({}, fixture .. "/.project-root")
+assert(context.terminal_in_project(fixture, terminal), "same project terminal missing")
 local cli_prompt
 local session = {
     bufnr = terminal,

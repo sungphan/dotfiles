@@ -33,6 +33,15 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = macOS ]; then brew install stow; else sudo apt-get install -y stow; fi
 
+      - name: Reject symlinked home before writing
+        run: |
+          base=$(mktemp -d)
+          mkdir "$base/real"
+          ln -s "$base/real" "$base/home"
+          if HOME="$base/home" /bin/bash ./bootstrap.sh; then exit 1; fi
+          test -L "$base/home"
+          test -z "$(ls -A "$base/real")"
+
       - name: Bootstrap a fresh home, with a file in the way
         run: |
           echo "existing" > ~/.zshrc

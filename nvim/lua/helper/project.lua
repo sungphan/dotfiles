@@ -25,19 +25,19 @@ function M.directory(bufnr)
 end
 
 function M.root(bufnr)
-    bufnr = bufnr or 0
-    if not vim.api.nvim_buf_is_valid(bufnr) then
-        return vim.fn.getcwd()
-    end
-    if
-        vim.bo[bufnr].buftype ~= ""
-        or vim.api.nvim_buf_get_name(bufnr) == ""
-        or vim.api.nvim_buf_get_name(bufnr):match("^%a[%w+.-]*://")
-    then
-        return vim.fn.getcwd()
-    end
     local directory = M.directory(bufnr)
     return M.root_from_directory(directory) or directory
+end
+
+function M.terminal_root(bufnr)
+    if not bufnr or bufnr <= 0 or not vim.api.nvim_buf_is_valid(bufnr) then
+        return
+    end
+    local cwd = vim.api.nvim_buf_get_name(bufnr):match("^term://(.-)//%d+:")
+    local directory = cwd and vim.uv.fs_realpath(vim.fs.normalize(cwd, { expand_env = false }))
+    if directory then
+        return M.root_from_directory(directory) or directory
+    end
 end
 
 function M.root_from_directory(directory)
