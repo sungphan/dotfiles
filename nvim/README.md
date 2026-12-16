@@ -79,10 +79,34 @@ Open a **new terminal** afterwards and run `nvim .`. Use a Nerd Font in the
 terminal for icons.
 
 What the installer adds: Neovim, Git, ripgrep, fd, fzf, lazygit, make, unzip,
-Node 24, Python 3.13, Go, JDK 25, Maven and clang-format (Windows: Zig, GCC and
+Node 24, Python 3.13, Go, JDK 25 and clang-format (Windows: Zig, GCC and
 LLVM for parsers); a pinned `tree-sitter-cli` under Neovim's data directory;
-and a generated, ignored `lua/config/toolchain.lua` that points Neovim at those
-runtimes.
+and `nvim-config/toolchain.lua` under `stdpath("data")` for runtime paths.
+The installer uses a temporary copy of `lazy-lock.json` so Stow links stay intact.
+
+On Windows, Scoop installs mise and uv. mise supplies Node 24, npm and pnpm 12,
+and uv supplies Python 3.13. The installer saves their paths for Neovim only.
+It leaves existing Volta and Scoop runtimes in place and keeps shell defaults.
+Run `:!node -v`, `:!pnpm -v` and `:!python -V` in Neovim to verify.
+Rerun the installer if you remove a version referenced by the generated file.
+
+When mise shims are available, Neovim uses the project's runtime versions.
+Bootstrap uses the installer versions directly. Test Windows runtime selection
+with `pwsh -NoProfile -File tests/runtimes.ps1` (mock Scoop and mise).
+
+### Optional Maven installation
+
+The installer skips Maven by default and leaves existing installations intact.
+Projects with `mvnw` or `mvnw.cmd` can use their wrapper. To include Maven,
+run the appropriate command from the Neovim directory.
+
+| Environment | Command |
+| --- | --- |
+| macOS/Linux (mise, Maven 3) | `bash bin/install.sh --with-maven` |
+| macOS/Linux (runtime only) | `bash bin/install.sh --runtimes --with-maven` |
+| Windows (Scoop) | `.\bin\install.ps1 -WithMaven` |
+
+Run `bash tests/runtimes.sh` from the Neovim directory to test the macOS installer with mock commands in a temporary home.
 
 ### Manual install
 
@@ -95,26 +119,31 @@ nvim
 lazy.nvim installs the plugins on first start; Mason then installs language
 servers and tools in the background.
 
-On macOS/Linux, for a manual or Stow setup, Volta can supply Node and npm,
-and uv can supply Python-based tools in isolated environments:
+For a manual or Stow setup on macOS/Linux, run the following from this
+Neovim directory. The first command installs missing managers from their
+official installers. It sets user defaults for Node 24, pnpm 12 and Temurin 25
+via mise and Python 3.13 via uv. It leaves plugins alone.
+The full installer instead resolves these tools for Neovim without changing
+user defaults.
 
 ```sh
-volta install node@24
-uv python install 3.13
+bash bin/install.sh --runtimes
+export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
 uv tool install --managed-python --python 3.13 clang-format
-uv tool install --managed-python --python 3.13 basedpyright
 npm install --prefix "${XDG_DATA_HOME:-$HOME/.local/share}/nvim/nvim-config/toolchain" \
   --save-exact tree-sitter-cli@0.26.11
 ```
 
-Neovim discovers the default Volta and uv bin directories and the installed
-Tree-sitter binary. Use `VOLTA_HOME` and `UV_TOOL_BIN_DIR` for custom locations.
+The dotfiles Zsh config activates mise automatically in new shells.
+For other shells, [activate mise](https://mise.jdx.dev/getting-started.html)
+and include `~/.local/bin` in PATH. Neovim also reads `MISE_DATA_DIR` and
+`UV_TOOL_BIN_DIR` for custom locations.
 If a custom tool path is missing inside an existing tmux session, follow the
 [tmux PATH refresh steps](../README.md#refresh-tmux-path).
 Mason still manages the other language tools. After replacing a runtime,
 run `:ConfigHealth` and `:ConformInfo`. If a Mason executable has a broken
 link or interpreter, reinstall it with `:MasonInstall --force <package>`.
-Install the C compiler, JDK 25 and Maven via your system package manager
+Install the C compiler and Go via your system package manager
 when needed. `pngpaste` on macOS is optional for pasting images into chat.
 
 ## Requirements
@@ -130,7 +159,7 @@ when needed. `pngpaste` on macOS is optional for pasting images into chat.
 | --- | --- |
 | fd | Faster file search (ripgrep is the fallback) |
 | Node.js / npm | Many language servers, Copilot language server |
-| Python 3, Go, JDK 25 + Maven/Gradle | Python, Go and Java tooling |
+| Python 3, Go, JDK 25 | Python, Go and Java tooling |
 | lazygit, lazydocker | `Space gG`, `Space ld` |
 | codex, codex-acp | CodeCompanion AI chat |
 | pngpaste (macOS), xclip or wl-clipboard (Linux) | Clipboard and pasting images into AI chat |
@@ -166,7 +195,7 @@ lazy-lock.json           locked plugin versions
 ```
 
 Ignored, machine-local files: `lua/config/local.lua` (your settings),
-`lua/config/toolchain.lua` (written by the installer), `.nvim-data/` (test
+`lua/config/toolchain.lua` (legacy installer), `.nvim-data/` (test
 scratch) and logs.
 
 ## Personal settings
@@ -464,6 +493,13 @@ Use `:TermGitPush` to push or `:TermGitPushF` to push with
 Full AI workflow docs — architecture, workflows, keymaps, MCP, validation:
 [`docs/ai/`](docs/ai/WORKFLOW_GUIDE.md). Shared Agent Skills live in
 [`../agents/skills`](../agents/skills).
+HTTP chat and inline edits include the shared `project-tooling` instructions
+for JS/TS, JSX/TSX, Python, Vue, Svelte and Astro buffers when installed.
+
+`/commit` and `Space aG` require code sharing and use a file summary for
+patches over 24 KiB. Test and task attachments are limited to 24 KiB.
+Task names and commands are omitted. Common credential patterns block the
+attachment. Review sensitive logs before sharing.
 
 Quick AI (`a/` and `aG`) shares one saved selection in Neovim’s state directory.
 `a/` opens an HTTP chat or CLI terminal, so the selected agent can answer

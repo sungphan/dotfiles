@@ -80,15 +80,50 @@ local function strip_ansi(line)
     return (line:gsub("\27%[[%d;?]*[%a]", ""):gsub("\r", ""))
 end
 
+local max_bytes = 24 * 1024
+local log_bytes = 8192
+
+-- Discard a partial first line rather than exposing a fragment of a credential.
 local function read_file_lines(path)
     if not path or vim.fn.filereadable(path) == 0 then
         return {}
     end
-    local ok, lines = pcall(vim.fn.readfile, path)
-    if not ok then
+    local file = io.open(path, "rb")
+    if not file then
         return {}
     end
-    return vim.tbl_map(strip_ansi, lines)
+    local size = file:seek("end") or 0
+    local offset = math.max(0, size - log_bytes)
+    local text = file:seek("set", offset) and file:read(log_bytes) or ""
+    file:close()
+    if offset > 0 then
+        text = "[earlier output omitted]\n" .. (text:match("^[^\n]*\n(.*)") or "")
+    end
+    return vim.split(strip_ansi(text), "\n", { plain = true, trimempty = true })
+end
+
+-- Block common credential formats. This cannot identify every secret in a log.
+local credential_patterns = {
+    "://[^%s/]+:[^%s/]+@",
+    "bearer%s+%S+",
+    "begin [^\n]*private key",
+    "gh[pousr]_%w+",
+    "github_pat_",
+    "sk%-%w%w%w%w%w%w%w%w",
+}
+for _, key in ipairs({ "token", "password", "passwd", "secret", "api[_%-]?key", "authorization" }) do
+    table.insert(credential_patterns, key .. "[%s\"']*[:=]")
+    table.insert(credential_patterns, "%-%-" .. key .. "%s+%S")
+end
+
+local function safe_output(text)
+    local lower = text:lower()
+    for _, pattern in ipairs(credential_patterns) do
+        if lower:find(pattern) then
+            return nil, "Output may contain credentials. Review and redact it before sharing."
+        end
+    end
+    return text
 end
 
 ---Failed tests from the latest neotest runs, with errors and output.
@@ -104,7 +139,7 @@ function M.failed_tests(root)
     local ok, neotest = pcall(require, "neotest")
     local adapter_ids = ok and neotest.state and neotest.state.adapter_ids() or {}
     local sections = {}
-    local failed, total = 0, 0
+    local failed, total, remaining = 0, 0, max_bytes - 512
     local passed, skipped, pending = 0, 0, 0
     local matches = {}
     for _, adapter_id in ipairs(adapter_ids) do
@@ -132,41 +167,56 @@ function M.failed_tests(root)
             end
             ::continue::
         end
+        local parents = {}
+        for id in pairs(failing) do
+            for i in id:gmatch("()[:/\\]") do
+                if id:sub(i, i) ~= ":" or id:sub(i, i + 1) == "::" then
+                    parents[id:sub(1, i - 1)] = true
+                end
+            end
+        end
         local ids = vim.tbl_keys(failing)
         table.sort(ids)
-        for _, pos_id in ipairs(ids) do
-            -- Keep leaf failures only: skip a namespace whose child also failed.
-            local has_failing_child = false
-            for _, other in ipairs(ids) do
-                if
-                    other ~= pos_id
-                    and (
-                        vim.startswith(other, pos_id .. "::")
-                        or vim.startswith(other, pos_id .. "/")
-                        or vim.startswith(other, pos_id .. "\\")
-                    )
-                then
-                    has_failing_child = true
+        for _, id in ipairs(ids) do
+            if parents[id] then
+                goto next_id
+            end
+            failed = failed + 1
+            if remaining < 128 then
+                goto next_id
+            end
+            local result = failing[id]
+            local lines = { "### " .. vim.fn.fnamemodify(id, ":.") }
+            local used = #lines[1]
+            for _, err in ipairs(result.errors or {}) do
+                if used + #err.message > log_bytes then
+                    table.insert(lines, "[more errors omitted]")
                     break
                 end
+                local line = string.format("- line %s: %s", err.line and (err.line + 1) or "?", err.message)
+                table.insert(lines, line)
+                used = used + #line + 1
             end
-            if not has_failing_child then
-                local result = failing[pos_id]
-                failed = failed + 1
-                local lines = { "### " .. vim.fn.fnamemodify(pos_id, ":.") }
-                for _, err in ipairs(result.errors or {}) do
-                    table.insert(lines, string.format("- line %s: %s", err.line and (err.line + 1) or "?", err.message))
-                end
-                local output = read_file_lines(result.output)
-                if #output > 0 then
-                    table.insert(lines, "```")
-                    vim.list_extend(lines, tail(output, 60))
-                    table.insert(lines, "```")
-                elseif result.short then
-                    table.insert(lines, "```\n" .. strip_ansi(result.short) .. "\n```")
-                end
-                table.insert(sections, table.concat(lines, "\n"))
+            local output = read_file_lines(result.output)
+            if #output > 0 then
+                table.insert(lines, "```")
+                vim.list_extend(lines, tail(output, 60))
+                table.insert(lines, "```")
+            elseif result.short then
+                table.insert(
+                    lines,
+                    #result.short > log_bytes and "[large output omitted]"
+                        or "```\n" .. strip_ansi(result.short) .. "\n```"
+                )
             end
+            local section = table.concat(lines, "\n")
+            if #section + 2 > remaining then
+                remaining = 0
+                goto next_id
+            end
+            remaining = remaining - #section - 2
+            table.insert(sections, section)
+            ::next_id::
         end
     end
     if total == 0 then
@@ -177,11 +227,11 @@ function M.failed_tests(root)
     if failed == 0 then
         return summary
     end
-    return string.format(
-        "%d failing test/file result(s) from the latest neotest runs:\n%s\n\n%s",
-        failed,
-        summary,
-        table.concat(sections, "\n\n")
+    if failed > #sections then
+        summary = summary .. string.format(" %d failures omitted.", failed - #sections)
+    end
+    return safe_output(
+        string.format("%d failing test/file result(s):\n%s\n\n%s", failed, summary, table.concat(sections, "\n\n"))
     )
 end
 
@@ -214,17 +264,30 @@ function M.latest_task(root)
         return nil, "No Overseer task has run in this project (Space or)."
     end
     local bufnr = latest:get_bufnr()
-    local lines = bufnr and vim.api.nvim_buf_is_valid(bufnr) and vim.api.nvim_buf_get_lines(bufnr, 0, -1, false) or {}
+    if not bufnr or not vim.api.nvim_buf_is_loaded(bufnr) then
+        return nil, "Task output is unavailable."
+    end
+    local count = vim.api.nvim_buf_line_count(bufnr)
+    local first = math.max(0, count - M.max_lines)
+    local bytes = vim.api.nvim_buf_get_offset(bufnr, count)
+    while first < count and bytes - vim.api.nvim_buf_get_offset(bufnr, first) > max_bytes - 256 do
+        first = first + 1
+    end
+    if first == count then
+        return nil, "Last task line is too large. Select a smaller excerpt."
+    end
+    local lines = vim.api.nvim_buf_get_lines(bufnr, first, count, false)
     while #lines > 0 and vim.trim(lines[#lines]) == "" do
         table.remove(lines)
     end
-    local cmd = type(latest.cmd) == "table" and table.concat(latest.cmd, " ") or tostring(latest.cmd or "")
-    return string.format(
-        "Overseer task `%s` (status: %s)\nCommand: `%s`\n\n```\n%s\n```",
-        latest.name,
-        latest.status,
-        cmd,
-        table.concat(vim.tbl_map(strip_ansi, tail(lines)), "\n")
+    -- Task names can repeat the entire command, including its arguments.
+    return safe_output(
+        string.format(
+            "Latest task (%s)\n%s```\n%s\n```",
+            latest.status,
+            first > 0 and "[earlier output omitted]\n" or "",
+            table.concat(vim.tbl_map(strip_ansi, lines), "\n")
+        )
     )
 end
 

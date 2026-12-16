@@ -20,11 +20,13 @@ export BUN_INSTALL="$HOME/.bun"
 typeset -U path PATH # never add the same directory twice
 path=(
   $HOME/.local/bin
-  ${VOLTA_HOME:-$HOME/.volta}/bin
+  $HOME/.local/share/node-cli/bin
+  ${CARGO_HOME:-$HOME/.cargo}/bin
   $HOME/.antigravity-ide/antigravity-ide/bin
   /opt/local/bin /opt/local/sbin # MacPorts: tmux, nvim, fzf, ...
   $BUN_INSTALL/bin
   $path
+  /usr/local/go/bin
   $GOPATH/bin
   "/Applications/Visual Studio Code.app/Contents/Resources/app/bin"
 )
@@ -115,7 +117,6 @@ unalias y 2>/dev/null; function y {
 [[ -s "$BUN_INSTALL/_bun" ]] && source "$BUN_INSTALL/_bun"
 
 # Optional (uncomment when needed):
-# export NVM_DIR="$HOME/.nvm"; [[ -s "$NVM_DIR/nvm.sh" ]] && source "$NVM_DIR/nvm.sh"
 # eval "$(direnv hook zsh)"
 # eval "$(uv generate-shell-completion zsh)"
 #  ─────────────────────────────────────────────────────────────────────────────
@@ -177,9 +178,7 @@ cppb() {
 }
 
 # ── Go ──────────────────────────────────────────────────────────────────────
-alias gor='go run .'
-alias gob='go build -o bin/ ./...'
-alias got='go test ./...'
+source "${${(%):-%x}:A:h}/.go.zsh"
 
 # (alias y='yazi' removed: it overrode the y() function above)
 
@@ -198,7 +197,13 @@ if [[ $OSTYPE == darwin* ]]; then
 else
   export PNPM_HOME="${PNPM_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/pnpm}"
 fi
-[[ -d "$PNPM_HOME" ]] && path=("$PNPM_HOME" $path)
+[[ -d "$PNPM_HOME" ]] && path+=("$PNPM_HOME")
 if [[ -d "$PNPM_HOME/bin" ]]; then
-  path=("$PNPM_HOME/bin" $path)
+  path+=("$PNPM_HOME/bin")
+fi
+
+# Keep shims available before the first prompt and activate per-project versions.
+if (( $+commands[mise] )); then
+  path=("${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims" $path)
+  eval "$(mise activate zsh)"
 fi

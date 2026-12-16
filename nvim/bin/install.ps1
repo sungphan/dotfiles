@@ -1,4 +1,6 @@
 # Run in a regular Windows PowerShell 5.1+ or PowerShell 7 window.
+param([switch]$WithMaven)
+
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -24,22 +26,49 @@ if (-not (Get-Command scoop -ErrorAction SilentlyContinue)) {
     try { & $installer } finally { Remove-Item $installer }
 }
 Invoke-Native scoop @('install', 'git')
-foreach ($bucket in @('java', 'versions', 'extras')) {
+foreach ($bucket in @('java', 'extras')) {
     if (-not (Test-Path (Join-Path $scoopRoot "buckets\$bucket"))) { Invoke-Native scoop @('bucket', 'add', $bucket) }
 }
 Invoke-Native scoop @('install', 'extras/vcredist2022')
-$packages = @('neovim', 'ripgrep', 'fd', 'fzf', 'lazygit', 'make', 'zig', 'gcc', 'llvm', 'nodejs-lts', 'python313', 'go', 'maven', 'unzip', 'gzip', 'curl', 'temurin25-jdk')
+$packages = @('neovim', 'ripgrep', 'fd', 'fzf', 'lazygit', 'make', 'zig', 'gcc', 'llvm', 'mise', 'uv', 'go', 'unzip', 'gzip', 'curl', 'temurin25-jdk')
+if ($WithMaven) { $packages += 'maven' }
 Invoke-Native scoop (@('install') + $packages)
 Invoke-Native scoop (@('update') + $packages)
 $env:JAVA_HOME = Join-Path $scoopRoot 'apps\temurin25-jdk\current'
 $env:PATH = "$env:JAVA_HOME\bin;$(Join-Path $scoopRoot 'shims');$env:PATH"
 $env:SUNGP_INSTALL_JAVA_HOME = $env:JAVA_HOME
-$runtimePaths = @('apps\python313\current', 'apps\nodejs-lts\current', 'apps\llvm\current\bin', 'apps\gcc\current\bin', 'shims') | ForEach-Object { Join-Path $scoopRoot $_ }
-$env:SUNGP_INSTALL_PATH = "$env:JAVA_HOME\bin;" + ($runtimePaths -join ';')
-$env:PATH = "$env:SUNGP_INSTALL_PATH;$env:PATH"
+# Resolve outside the caller's project without changing global runtime defaults.
+Push-Location -LiteralPath $scoopRoot
+try {
+    $tools = foreach ($tool in 'node@24', 'pnpm@12') {
+        $version = Invoke-Native mise.exe @('latest', '--installed', $tool)
+        if ($version) { $tool -replace '@.*$', "@$version" } else { $tool }
+    }
+    Invoke-Native mise.exe (@('install', '--yes') + $tools)
+    $jsPaths = @(Invoke-Native mise.exe (@('bin-paths') + $tools))
+    Invoke-Native uv.exe @('python', 'install', '3.13', '--no-bin', '--no-registry')
+    $python = Invoke-Native uv.exe @('python', 'find', '--system', '--managed-python', '--no-project', '3.13')
+    $pythonDir = Split-Path -LiteralPath $python
+    if (-not $jsPaths.Count -or -not (Test-Path -LiteralPath (Join-Path $pythonDir 'python.exe'))) {
+        throw 'Could not locate the mise or uv runtimes.'
+    }
+    $runtimePaths = @('apps\llvm\current\bin', 'apps\gcc\current\bin', 'shims') | ForEach-Object { Join-Path $scoopRoot $_ }
+    $env:SUNGP_INSTALL_PATH = (@("$env:JAVA_HOME\bin", $pythonDir) + $jsPaths + $runtimePaths) -join ';'
+    $env:PATH = "$env:SUNGP_INSTALL_PATH;$env:PATH"
+    foreach ($name in @('node.exe', 'npm.cmd', 'pnpm')) {
+        $app = Get-Command $name -CommandType Application | Select-Object -First 1
+        if ($jsPaths -notcontains (Split-Path -Parent $app.Path)) {
+            throw "Expected $name from mise. Check mise bin-paths node@24 pnpm@12."
+        }
+        Invoke-Native $app.Path @('--version')
+    }
+    Invoke-Native python.exe @('--version')
+} finally {
+    Pop-Location
+}
 
 $env:NVIM_APPNAME = 'nvim'
-Remove-Item Env:VIMINIT, Env:EXINIT -ErrorAction SilentlyContinue
+Remove-Item -Path @('Env:VIMINIT', 'Env:EXINIT') -ErrorAction SilentlyContinue
 $configDir = (Invoke-Native nvim @('--headless', '-u', 'NONE', '-i', 'NONE', '--cmd', "lua io.stdout:write(vim.fn.stdpath('config'))", '+qa')) -join ''
 $dataDir = (Invoke-Native nvim @('--headless', '-u', 'NONE', '-i', 'NONE', '--cmd', "lua io.stdout:write(vim.fn.stdpath('data'))", '+qa')) -join ''
 if (-not $configDir -or -not $dataDir) { throw 'Could not determine Neovim directories' }

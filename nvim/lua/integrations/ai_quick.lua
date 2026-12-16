@@ -377,6 +377,10 @@ function M.ask()
 
             if project.cwd() ~= root then
                 vim.cmd.tabnew()
+                -- HTTP rules are selected from the current buffer when the chat opens.
+                if choice.kind == "HTTP" and vim.api.nvim_buf_is_valid(context.bufnr) then
+                    vim.api.nvim_set_current_buf(context.bufnr)
+                end
                 vim.cmd.tcd({ args = { root } })
             end
             context.relative_path = vim.fs.relpath(root, context.path) or context.path
@@ -469,42 +473,15 @@ function M.commit_message()
         vim.notify("The commit buffer does not belong to the current Git working tree", vim.log.levels.WARN)
         return
     end
-    local diff = {
-        "git",
-        "diff",
-        "--no-ext-diff",
-        "--no-relative",
-        "--ignore-submodules=none",
-        "--no-color",
-        "--staged",
-        "--raw",
-    }
-    local patch = vim.list_extend(vim.deepcopy(diff), { "--patch" })
+    local commit = require("integrations.commit_prompt")
+    local patch = commit.command()
     local function draft(result, full_patch_hash)
         vim.schedule(function()
             if not can_send_diff() then
                 return
             end
-            if result.code ~= 0 then
-                vim.notify("git diff failed: " .. (result.stderr or ""), vim.log.levels.ERROR)
-                return
-            end
-            local stdout = result.stdout or ""
-            local start = 1
-            -- Git writes raw status records before the patch or stat.
-            while stdout:sub(start, start) == ":" do
-                local next_line = stdout:find("\n", start, true)
-                if stdout:sub(start, next_line):match("^[^\t]* U\t") then
-                    vim.notify(
-                        "Resolve and stage Git conflicts before generating a commit message",
-                        vim.log.levels.WARN
-                    )
-                    return
-                end
-                start = next_line + 1
-            end
-            local content = stdout:sub(start):gsub("^\n", "")
-            if vim.trim(content) == "" then
+            local prompt, reason, retry = commit.render(result, full_patch_hash ~= nil)
+            if reason == commit.empty then
                 if vim.fn.executable("lazygit") == 1 then
                     vim.ui.select({ "Open LazyGit to stage changes" }, { prompt = "No staged changes" }, function(item)
                         if item then
@@ -516,9 +493,13 @@ function M.commit_message()
                 end
                 return
             end
-            local patch_hash = full_patch_hash or vim.fn.sha256(stdout)
-            if not full_patch_hash and #content > 24 * 1024 then
-                vim.system(vim.list_extend(vim.deepcopy(diff), { "--stat=100,70,50" }), system_opts, function(stat)
+            if not prompt and not retry then
+                vim.notify(reason, vim.log.levels.WARN)
+                return
+            end
+            local patch_hash = full_patch_hash or vim.fn.sha256(result.stdout)
+            if retry then
+                vim.system(commit.command(true), system_opts, function(stat)
                     draft(stat, patch_hash)
                 end)
                 return
@@ -526,12 +507,6 @@ function M.commit_message()
             if full_patch_hash then
                 vim.notify("Staged patch is large. Drafting from the file summary.", vim.log.levels.INFO)
             end
-            local prompt = "Write a concise Conventional Commit message for these staged changes. "
-                .. "Output only the commit message: a subject line under 72 characters, a blank line, "
-                .. "then a short body only if it adds information. Omit AI co-author trailers, signatures, generation footers, and watermarks.\n\n"
-                .. (full_patch_hash and "File summary:\n````\n" or "````diff\n")
-                .. content
-                .. "\n````"
             M.run(prompt, {
                 title = "Commit message",
                 ready_footer = " Enter use draft · y copy · q close ",

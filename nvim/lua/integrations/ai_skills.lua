@@ -7,6 +7,16 @@
 -- is enough, and costs almost no context.
 local M = {}
 
+-- HTTP chat skill discovery only advertises a path. Rules include the full text.
+local tooling_types = {
+    javascript = true, javascriptreact = true, typescript = true, typescriptreact = true,
+    python = true, vue = true, svelte = true, astro = true,
+}
+
+function M.rules()
+    return tooling_types[vim.bo.filetype] and { "default", "project_tooling" } or { "default" }
+end
+
 -- Extra skill folders on top of CodeCompanion's defaults
 -- (~/.agents/skills, ~/.claude/skills, .claude/skills, ...).
 M.extra_dirs = {

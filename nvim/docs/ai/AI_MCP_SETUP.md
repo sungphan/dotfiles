@@ -8,10 +8,13 @@ CodeCompanion's MCP client supports stdio only (no Streamable HTTP).
 
 ## Servers
 
+The versions below apply to CodeCompanion. Other clients have independent
+configuration. Both pinned servers passed a local stdio initialization check.
+
 | Server | Source | Where configured | Permissions | Status |
 | --- | --- | --- | --- | --- |
-| **Context7** | `npx -y @upstash/context7-mcp@4` (Upstash, github.com/upstash/context7) | CodeCompanion `mcp.servers.context7` (start per chat with `/mcp`); Codex `~/.codex/config.toml`; Claude user scope in `~/.claude.json` and `~/.claude-personal/.claude.json` | Read-only: `resolve-library-id`, `query-docs`. Optional `CONTEXT7_API_KEY` env for higher rate limits | Connected and tool call tested (direct stdio probe and through CodeCompanion) |
-| Exa | `npx -y exa-mcp-server` | CodeCompanion (default only when `EXA_API_KEY` is set); Codex | Web search, read-only | Configured; no key in this environment, not tested |
+| **Context7** | `npx -y @upstash/context7-mcp@4.9.11` (Upstash, github.com/upstash/context7) | CodeCompanion `mcp.servers.context7` (start per chat with `/mcp`); Codex `~/.codex/config.toml`; Claude user scope in `~/.claude.json` and `~/.claude-personal/.claude.json` | Read-only: `resolve-library-id`, `query-docs`. Optional `CONTEXT7_API_KEY` env for higher rate limits | Connected and tool call tested (direct stdio probe and through CodeCompanion) |
+| Exa | `npx -y exa-mcp-server@3.5.2` | CodeCompanion (default only when `EXA_API_KEY` is set); Codex | Web search, read-only | Initialization only, no live search |
 | node_repl, chatcut, codex_app | Codex desktop | Codex only | Managed by Codex | Pre-existing, untouched |
 
 Not added, on purpose: GitHub MCP (use `gh`), filesystem/shell MCP servers

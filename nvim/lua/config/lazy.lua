@@ -33,6 +33,7 @@ end
 vim.opt.runtimepath:prepend(lazypath)
 
 require("lazy").setup({
+    lockfile = vim.g.sungp_install_lockfile,
     spec = {
         { import = "plugins" },
     },

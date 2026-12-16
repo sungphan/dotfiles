@@ -3,9 +3,13 @@ vim.loader.enable()
 vim.g.mapleader = " "
 vim.g.maplocalleader = "\\"
 
-local toolchain = vim.fs.joinpath(vim.fn.stdpath("config"), "lua", "config", "toolchain.lua")
-if vim.uv.fs_stat(toolchain) then
-    local ok, err = pcall(require, "config.toolchain")
+local toolchain = vim.fn.stdpath("data") .. "/nvim-config/toolchain.lua"
+if not vim.uv.fs_stat(toolchain) then
+    -- Older installers wrote the runtime paths inside the config directory.
+    toolchain = vim.fs.joinpath(vim.fn.stdpath("config"), "lua", "config", "toolchain.lua")
+end
+if not vim.g.sungp_install_lockfile and vim.uv.fs_stat(toolchain) then
+    local ok, err = pcall(dofile, toolchain)
     if not ok then
         vim.schedule(function()
             vim.notify("Failed to load config.toolchain: " .. tostring(err), vim.log.levels.ERROR)

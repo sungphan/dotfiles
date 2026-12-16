@@ -166,6 +166,8 @@ then appears in `Space aA` and `Space aM`.
    proposed changes outside the agreed scope.
 2. Reproduce a bug before editing. Use `#{tests}` or `#{task}` for evidence, then
    rerun the original failing check. Record the command and its result.
+   Attachments omit task names and command arguments, limit output to 24 KiB,
+   and block common credential patterns. Review sensitive logs before sharing.
 3. Review the diff, including new files. For tracked files, use `Space h s`
    to stage a hunk or `Space h S` to stage the whole file. For new, untracked
    files, use `Space gG` and stage them in LazyGit. Review the staged diff
@@ -173,7 +175,8 @@ then appears in `Space aA` and `Space aM`.
 4. Run `Space aG` to draft from the staged diff. If nothing is staged, it
    offers to open LazyGit in the same repository. In its Files panel, press
    `Space` on each file you want to stage. Press `q` to return, then run
-   `Space aG` again. Patches over 24 KiB use a file summary. `Enter` fills an
+   `Space aG` again. Both `/commit` and `Space aG` require code sharing.
+   Patches over 24 KiB use a file summary. `Enter` fills an
    empty commit editor or copies the draft if the editor already has a message.
 5. Commit, push or merge only when explicitly requested for that action. Check
    the effective Git identity in the current repository.

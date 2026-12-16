@@ -253,26 +253,16 @@ local function diagnostics_prompt(context)
 end
 
 local function staged_diff()
-    -- Prompt content is resolved synchronously by CodeCompanion. Bound the
-    -- subprocess and use the project being edited, rather than unrelated CWD.
-    local result = vim.system({ "git", "diff", "--no-ext-diff", "--staged" }, {
-        text = true,
-        cwd = require("helper.project").root(),
-    }):wait(1500)
-    local diff = result.stdout or ""
-
-    if result.code ~= 0 then
-        return "Git could not read the staged diff. Explain the error and ask for the next step:\n\n"
-            .. (result.stderr or "")
+    if not code_sharing_enabled() then
+        return "Code sharing is disabled."
     end
-
-    if vim.trim(diff) == "" then
-        return "There are no staged changes. Ask the user to stage the intended changes before generating a commit message."
+    local commit = require("integrations.commit_prompt")
+    local opts = { text = true, cwd = require("helper.project").root() }
+    local prompt, reason, retry = commit.render(vim.system(commit.command(), opts):wait(1500))
+    if retry and code_sharing_enabled() then
+        prompt, reason = commit.render(vim.system(commit.command(true), opts):wait(1500), true)
     end
-
-    return "Generate a concise Conventional Commit message. Omit AI co-author trailers, signatures, generation footers, and watermarks.\n\n````diff\n"
-        .. diff
-        .. "\n````"
+    return prompt or reason
 end
 
 function M.run_selection_prompt(alias)
@@ -766,6 +756,7 @@ function M.prompt_library()
                 {
                     role = "user",
                     content = staged_diff,
+                    opts = { contains_code = true },
                 },
             },
         },

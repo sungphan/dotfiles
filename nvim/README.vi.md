@@ -78,10 +78,34 @@ Cài xong, mở **terminal mới** và chạy `nvim .`. Chọn một Nerd Font t
 terminal để hiện icon.
 
 Bộ cài thêm vào máy: Neovim, Git, ripgrep, fd, fzf, lazygit, make, unzip,
-Node 24, Python 3.13, Go, JDK 25, Maven và clang-format (Windows thêm Zig, GCC,
+Node 24, Python 3.13, Go, JDK 25 và clang-format (Windows thêm Zig, GCC,
 LLVM để build parser); `tree-sitter-cli` cố định phiên bản trong thư mục data
-của Neovim; và file `lua/config/toolchain.lua` (tự sinh, không đưa lên Git) để
-Neovim dùng đúng các runtime đó.
+của Neovim. Bộ cài lưu đường dẫn runtime vào `nvim-config/toolchain.lua` trong
+`stdpath("data")` và dùng bản sao tạm của `lazy-lock.json` để giữ nguyên liên kết Stow.
+
+Trên Windows, Scoop cài mise và uv. Neovim dùng Node 24, npm và pnpm 12
+qua mise, Python 3.13 qua uv. Bộ cài lưu đường dẫn riêng cho Neovim, giữ
+nguyên các runtime đã cài qua Volta hoặc Scoop và phiên bản mặc định của shell.
+Kiểm tra trong Neovim bằng `:!node -v`, `:!pnpm -v` và `:!python -V`.
+Nếu xoá phiên bản mà file cấu hình trỏ tới, hãy chạy lại bộ cài.
+
+Neovim ưu tiên phiên bản dự án do mise chọn khi có shim. Trong lúc cài,
+bộ cài dùng trực tiếp các phiên bản đã chọn cho Neovim. Kiểm tra logic
+Windows với `pwsh -NoProfile -File tests/runtimes.ps1` (giả lập Scoop và mise).
+
+### Maven (tùy chọn)
+
+Mặc định bộ cài bỏ qua Maven và giữ nguyên bản đã có. Nếu dự án có
+`mvnw` hoặc `mvnw.cmd`, bạn có thể dùng wrapper của dự án. Để cài thêm
+Maven, chạy lệnh phù hợp từ thư mục Neovim.
+
+| Môi trường | Lệnh |
+| --- | --- |
+| macOS/Linux (mise, Maven 3) | `bash bin/install.sh --with-maven` |
+| macOS/Linux (chỉ cài runtime) | `bash bin/install.sh --runtimes --with-maven` |
+| Windows (Scoop) | `.\bin\install.ps1 -WithMaven` |
+
+Chạy `bash tests/runtimes.sh` trong thư mục Neovim để kiểm tra bộ cài macOS trong thư mục tạm, không tải gói.
 
 ### Cài thủ công
 
@@ -96,10 +120,14 @@ công cụ ở chế độ nền.
 
 ## Yêu cầu
 
-Nếu cài thủ công hoặc dùng Stow trên macOS/Linux, dùng Volta cho Node/npm
-và uv cho `clang-format`, `basedpyright`. Xem các lệnh cài và cách sửa
+Nếu dùng Stow hoặc cài thủ công trên macOS/Linux, chạy
+`bash bin/install.sh --runtimes` trong thư mục Neovim. Lệnh này cài mise
+và uv nếu thiếu, đặt mặc định Node 24, pnpm 12, Temurin 25 và
+Python 3.13 cho tài khoản hiện tại, giữ nguyên plugin. Mở terminal mới để
+Zsh nhận các phiên bản này. Bộ cài đầy đủ chỉ chọn runtime cho Neovim.
+Xem các lệnh cài và cách sửa
 wrapper Mason bị hỏng trong [Manual install](README.md#manual-install).
-Cài compiler C, JDK 25 và Maven qua trình quản lý gói hệ thống khi cần.
+Cài compiler C và Go qua trình quản lý gói hệ thống khi cần.
 Nếu Neovim trong tmux đang chạy không thấy đường dẫn công cụ tùy chỉnh,
 xem [cách làm mới PATH của tmux](../README.md#refresh-tmux-path).
 
@@ -114,7 +142,7 @@ xem [cách làm mới PATH của tmux](../README.md#refresh-tmux-path).
 | --- | --- |
 | fd | Tìm file nhanh hơn (không có thì dùng ripgrep) |
 | Node.js / npm | Nhiều language server, máy chủ Copilot |
-| Python 3, Go, JDK 25 + Maven/Gradle | Công cụ Python, Go, Java |
+| Python 3, Go, JDK 25 | Công cụ Python, Go, Java |
 | lazygit, lazydocker | `Space gG`, `Space ld` |
 | codex, codex-acp | Chat AI CodeCompanion |
 | pngpaste (macOS), xclip hoặc wl-clipboard (Linux) | Clipboard và dán ảnh vào chat AI |
@@ -149,7 +177,7 @@ lazy-lock.json           phiên bản plugin đã khoá
 ```
 
 File riêng của từng máy, không đưa lên Git: `lua/config/local.lua` (cài đặt
-của bạn), `lua/config/toolchain.lua` (bộ cài sinh ra), `.nvim-data/` (thư mục
+của bạn), `lua/config/toolchain.lua` (bộ cài cũ), `.nvim-data/` (thư mục
 tạm của test) và các file log.
 
 ## Cài đặt riêng
@@ -430,6 +458,13 @@ Dùng `:TermGitPush` để push hoặc `:TermGitPushF` để push với
 Tài liệu đầy đủ về workflow AI (kiến trúc, workflow, phím, MCP, kiểm tra):
 [`docs/ai/`](docs/ai/WORKFLOW_GUIDE.md). Thư viện skill dùng chung nằm ở
 [`../agents/skills`](../agents/skills).
+Chat và sửa inline qua HTTP tự nạp nội dung `project-tooling` cho buffer
+JS/TS, JSX/TSX, Python, Vue, Svelte và Astro khi đã cài skill dùng chung.
+
+`/commit` và `Space aG` chỉ đọc diff khi bật chia sẻ code. Diff trên 24 KiB
+được thay bằng thống kê file. Khi đính kèm kết quả test hoặc task, Neovim
+giới hạn nội dung ở 24 KiB, bỏ tên và lệnh của task, đồng thời chặn một số
+mẫu thông tin đăng nhập thường gặp. Vẫn cần kiểm tra log trước khi chia sẻ.
 
 Quick AI (`a/` và `aG`) dùng chung lựa chọn được lưu trong thư mục state của Neovim.
 `a/` mở chat với provider HTTP hoặc terminal tương tác với CLI agent, để agent
