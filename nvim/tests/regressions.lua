@@ -65,19 +65,53 @@ check("terminal setup leaves global shell unchanged", function()
     vim.cmd.TermGitPushF()
     assert(executed == "git push --force-with-lease")
 end)
-check("LSP completion takes precedence over AI when the menu is visible", function()
-    local mapping = require("plugins.completion")[1].opts.keymap["<Tab>"]
-    local accepted = false
-    assert(mapping[1]({
-        is_visible = function()
+check("Tab accepts what is highlighted: selected item, then Copilot, then first item", function()
+    local tab = require("plugins.completion")[1].opts.keymap["<Tab>"]
+    local inline = vim.lsp.inline_completion
+    local ghost, taken
+    vim.lsp.inline_completion = {
+        is_enabled = function()
             return true
         end,
-        select_and_accept = function()
-            accepted = true
-            return true
+        get = function()
+            taken = ghost and "copilot" or taken
+            return ghost
         end,
-    }))
-    assert(accepted)
+    }
+    local function press(menu, selected)
+        taken = nil
+        local cmp = {
+            is_visible = function()
+                return menu
+            end,
+            get_selected_item = function()
+                return selected and {} or nil
+            end,
+            accept = function()
+                taken = "selected"
+                return true
+            end,
+            select_and_accept = function()
+                taken = "first"
+                return true
+            end,
+            hide = function() end,
+        }
+        for _, step in ipairs(tab) do
+            if type(step) == "function" and step(cmp) then
+                return taken
+            end
+        end
+        return taken
+    end
+    ghost = true
+    assert(press(true, true) == "selected", "a selected menu item must win over Copilot")
+    assert(press(true, false) == "copilot", "unselected menu must not hide the Copilot suggestion")
+    assert(press(false, false) == "copilot")
+    ghost = false
+    assert(press(true, false) == "first", "without Copilot Tab still accepts the first item")
+    assert(press(false, false) == nil)
+    vim.lsp.inline_completion = inline
 end)
 check("test debug lazy keys belong to Neotest", function()
     local specs = require("plugins.debug")

@@ -45,11 +45,21 @@ return {
                 ["<C-p>"] = { "select_prev", "fallback" },
                 ["<Down>"] = { "select_next", "fallback" },
                 ["<Up>"] = { "select_prev", "fallback" },
+                -- Tab takes what is highlighted: a menu item you selected, else the
+                -- Copilot ghost text, else the first menu item. <C-y> forces the menu.
                 ["<Tab>"] = {
                     function(cmp)
-                        if cmp.is_visible() then
-                            return cmp.select_and_accept()
+                        if not cmp.is_visible() then
+                            return
                         end
+                        if cmp.get_selected_item() then
+                            return cmp.accept()
+                        end
+                        if accept_copilot() then
+                            cmp.hide()
+                            return true
+                        end
+                        return cmp.select_and_accept()
                     end,
                     "snippet_forward",
                     accept_copilot,
