@@ -4,7 +4,8 @@
 --
 -- Starts on the first Insert. Sign-in is shared with copilot.vim/VS Code
 -- (~/.config/github-copilot); otherwise run :LspCopilotSignIn once.
---   Tab        accept suggestion (after completion menu / snippet jumps)
+--   Tab        accept suggestion, unless a completion menu item is selected
+--              (C-n / C-j / arrows); C-y always takes the menu
 --   Alt-] / [  next / previous suggestion
 --   Space uA   toggle suggestions
 -- Disable entirely with vim.g.sungp_copilot = false in config/local.lua.

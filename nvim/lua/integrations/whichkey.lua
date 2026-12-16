@@ -337,7 +337,7 @@ if wk then
         { "<C-l>", desc = "Signature Help", icon = { icon = "󰘦", color = "purple" }, mode = "i" },
         {
             "<Tab>",
-            desc = "Accept Completion / Next Snippet / AI",
+            desc = "Accept Selected Item / AI / Completion / Next Snippet",
             icon = { icon = "󰧑", color = "green" },
             mode = "i",
         },
