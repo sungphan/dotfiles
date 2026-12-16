@@ -132,6 +132,16 @@ if not vim.g.sungp_deferred_builtin_treesitter then
     end
 end
 
+-- Create missing parent folders on save, so :e cmd/api/main.go | w works.
+vim.api.nvim_create_autocmd("BufWritePre", {
+    group = core_group,
+    callback = function(args)
+        if vim.bo[args.buf].buftype == "" and not args.match:match("^%w%w+://") then
+            vim.fn.mkdir(vim.fs.dirname(vim.fs.abspath(args.match)), "p")
+        end
+    end,
+})
+
 vim.api.nvim_create_autocmd("FocusGained", {
     group = core_group,
     callback = function()
