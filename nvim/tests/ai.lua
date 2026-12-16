@@ -301,6 +301,39 @@ status_event("ChatCreated", { bufnr = 1 })
 assert(status._state.label == "codex", "chat creation clears the model label")
 print("PASS model-only events update the correct chat's status label")
 
+-- The agent label only shows while a chat window is open in this tab.
+local chat_buf = vim.api.nvim_create_buf(false, true)
+vim.bo[chat_buf].filetype = "codecompanion"
+status_event("ChatCreated", { bufnr = chat_buf, adapter = { name = "Codex" }, model = "gpt" })
+assert(not status.visible() and status.component() == "", "closed chat window still shows its agent")
+local editor_win = vim.api.nvim_get_current_win()
+vim.cmd("vsplit")
+local chat_win = vim.api.nvim_get_current_win()
+vim.api.nvim_win_set_buf(chat_win, chat_buf)
+vim.api.nvim_set_current_win(editor_win)
+assert(status.visible() and status.component():find("Codex·gpt", 1, true), "open chat window hides its agent")
+vim.api.nvim_win_close(chat_win, true)
+assert(not status.visible(), "hidden chat still shows its agent")
+status_event("RequestStarted", { id = "hidden", bufnr = chat_buf })
+assert(status.visible() and status.component():find("Codex·gpt", 1, true), "running request in a hidden chat is not shown")
+status_event("RequestFinished", { id = "hidden", bufnr = chat_buf })
+local claude_buf = vim.api.nvim_create_buf(false, true)
+status_event("ChatAdapter", { bufnr = claude_buf, adapter = { name = "Claude" } })
+status_event("ChatClosed", { bufnr = claude_buf })
+status_event("RequestStarted", { id = "codex", bufnr = chat_buf })
+assert(
+    status.component():find("Codex·gpt", 1, true) and not status.component():find("Claude", 1, true),
+    "spinner names another chat's agent"
+)
+status_event("RequestFinished", { id = "codex", bufnr = chat_buf })
+vim.api.nvim_buf_delete(claude_buf, { force = true })
+for _, buf in ipairs({ 1, 2, chat_buf }) do
+    status_event("ChatClosed", { bufnr = buf })
+end
+assert(status._state.label == nil, "closed chats leave a stale agent label")
+vim.api.nvim_buf_delete(chat_buf, { force = true })
+print("PASS statusline shows the agent only for open chats or running work")
+
 -- HTTP providers, picker catalog and winbar
 local ai_adapters = require("integrations.ai_adapters")
 local saved_env = vim.env.OPENROUTER_API_KEY
