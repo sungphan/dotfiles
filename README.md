@@ -191,6 +191,27 @@ sudo pacman -S --needed zsh tmux git stow fzf fd ripgrep bat eza zoxide \
 - zsh respects `PNPM_HOME`. On Linux it defaults to `$XDG_DATA_HOME/pnpm`
   or `~/.local/share/pnpm`.
 
+### Project defaults for AI assistants
+
+Run `bash agents/install.sh` after cloning or adding an assistant profile.
+It links the [project-tooling skill](agents/skills/project-tooling/SKILL.md)
+alongside the other shared skills. For existing Codex, Claude Code, Claude
+Personal and Pi profile directories it copies [project defaults](agents/project-defaults.md)
+into independent files. It converts links to the old shared template and leaves
+other files and links alone. Personal edits stay in each profile. The skill
+itself stays linked, so its workflow updates with the repo. For existing custom
+instructions, merge the defaults you want and start a new session.
+
+| New project | Local workflow | CI |
+| --- | --- | --- |
+| JS/TS and Node frameworks | Pin Node and pnpm with [mise](https://mise.jdx.dev/cli/use.html). Match the [pnpm version](https://pnpm.io/cli/init) in package.json and track pnpm-lock.yaml. | `pnpm install --frozen-lockfile` |
+| Python | [uv](https://docs.astral.sh/uv/guides/projects/) manages Python, .venv and uv.lock. Use `uv run` for project commands and `uvx` for isolated tools. | `uv sync --locked`, then `uv run --locked` with the test command |
+| Go | Use the repository path as the module name. For personal repos the default is `github.com/sungphan/<repo>`. | `go vet ./...` and `go test ./...` |
+
+The defaults also apply to writing, editing and testing JS/TS and Python code.
+Existing repository conventions take priority. These are assistant instructions.
+There is no command hook that changes package managers or rewrites lockfiles.
+
 ## 🐚 Shell, Oh My Zsh and plugins
 
 ```bash
@@ -264,10 +285,13 @@ exec zsh               # reload; Powerlevel10k runs its wizard the first time
   [Neovim requirements](nvim/README.md#requirements), run
   `sh ~/.config/nvim/bin/check-environment.sh`, then open `nvim` to install
   plugins. For Node, Python-based tools and Tree-sitter, see the
-  [Volta and uv commands](nvim/README.md#manual-install). Inside Neovim,
+  [mise and uv commands](nvim/README.md#manual-install). Inside Neovim,
   run `:ConfigHealth` to check the tools it actually sees.
-  The one-command installer in the Neovim README is a separate
-  install method that can replace the Stow setup with a standalone checkout.
+  Run `bash nvim/bin/install.sh --runtimes` to set user defaults for Node 24,
+  pnpm 12, Python 3.13 and Temurin 25 without reinstalling plugins.
+  Maven is optional. Add `--with-maven` to install Maven 3 via mise.
+  On Windows, run `.\nvim\bin\install.ps1 -WithMaven` for a full install with Maven via Scoop.
+  Open a new shell afterwards. The full installer reuses linked Neovim files.
 - **eza**: if `ls` is not in Catppuccin colours, add
   `export EZA_CONFIG_DIR="$HOME/.config/eza"` to your shell.
 - **Git LFS**: Run `git lfs install --local` inside each repository that uses LFS
@@ -388,7 +412,20 @@ re-attached afterwards). Closing the window keeps the session alive.
 | `f` / `fuck` | thefuck: fix the last command |
 | `lzg`, `lzd` | lazygit, lazydocker |
 | `cpp file.cpp` | build with sanitizers and run; `cppb` builds `-O2` |
-| `gor`, `gob`, `got` | `go run .`, `go build`, `go test ./...` |
+| `go mod init demo-api` | Use the Git remote, or `github.com/sungphan/demo-api` without one |
+| `gor`, `gob`, `got` | `go run .`, `go build -o bin/ ./...`, `go test ./...` |
+| `gotidy`, `govet` | `go mod tidy`, `go vet ./...` |
+| `gorace`, `gocov` | Run all package tests with race detection or coverage |
+| `gocheck` | Run vet, then tests if vet succeeds |
+
+The shortcut uses the only Git remote or prefers `origin` when several exist.
+Inside a repository it appends the path from the root, so `go mod init api`
+in `services/api` uses `<host>/<owner>/<repo>/services/api`.
+For an SSH alias, ambiguous remote, mismatched name or custom module path,
+pass the full public module path explicitly. The shortcut expands bare names made of letters, digits,
+underscores and hyphens. Paths, names containing dots and flags pass through.
+Use `command go mod init demo-api` for a literal short module name. Scripts
+should use the full module path.
 
 ## 🔄 Keep updated
 

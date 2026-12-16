@@ -43,6 +43,9 @@ finish() {
     return "$result"
 }
 trap finish EXIT
+trap "exit 129" HUP
+trap "exit 130" INT
+trap "exit 143" TERM
 trap 'printf "Installation failed at line %s. Fix the error above and rerun.\n" "$LINENO" >&2' ERR
 
 [[ $(id -u) != 0 ]] || { echo 'Run as your regular user, not root.' >&2; exit 1; }
@@ -50,6 +53,76 @@ case "$(uname -s):$(uname -m)" in
     Darwin:arm64|Darwin:x86_64|Linux:x86_64|Linux:aarch64) ;;
     *) echo 'Supported: macOS, Linux/WSL2 on x86_64 or ARM64.' >&2; exit 1 ;;
 esac
+
+# Prefer prebuilt binaries, including on Intel Macs without Homebrew bottles.
+install_manager() {
+    local url=$1 script
+    script=$(mktemp)
+    if ! curl -fsSL --retry 3 "$url" -o "$script" || ! sh "$script"; then
+        rm -f "$script"
+        return 1
+    fi
+    rm -f "$script"
+}
+
+setup_runtimes() {
+    local tools=(node@24 pnpm@12 java@temurin-25)
+    if ((with_maven)); then tools+=(maven@3); fi
+    local bins python tool version
+    local resolved=()
+    export PATH="$HOME/.local/bin:$PATH"
+    command -v mise >/dev/null || MISE_INSTALL_PATH="$HOME/.local/bin/mise" install_manager https://mise.run
+    command -v uv >/dev/null || UV_UNMANAGED_INSTALL="$HOME/.local/bin" install_manager https://astral.sh/uv/install.sh
+    # Reuse installed releases in the requested major line in both modes.
+    for tool in "${tools[@]}"; do
+        version=$(mise latest --installed "$tool" 2>/dev/null || true)
+        if [[ -n $version ]]; then tool="${tool%@*}@$version"; fi
+        resolved+=("$tool")
+    done
+    if [[ $mode == --runtimes ]]; then
+        mise use --global --pin "${resolved[@]}"
+        uv python install 3.13 --default
+    else
+        mise install --yes "${resolved[@]}"
+        uv python install 3.13 --no-bin
+    fi
+    python=$(uv python find --system --no-project --managed-python 3.13)
+    bins=$(mise bin-paths "${resolved[@]}")
+    JAVA_HOME=$(mise where java@temurin-25)
+    export JAVA_HOME
+    SUNGP_INSTALL_PATH="${python%/*}:${bins//$'\n'/:}"
+    if [[ -d $HOME/.local/bin ]]; then SUNGP_INSTALL_PATH+=":$HOME/.local/bin"; fi
+    export SUNGP_INSTALL_PATH SUNGP_INSTALL_JAVA_HOME="$JAVA_HOME"
+    export PATH="$SUNGP_INSTALL_PATH:$PATH"
+    node -v
+    npm -v
+    pnpm -v
+    python3 -V
+    java -version
+    if ((with_maven)); then mvn -v; fi
+}
+
+mode=full
+with_maven=0
+for arg in "$@"; do
+    case "$arg" in
+        --runtimes) mode=$arg ;;
+        --with-maven) with_maven=1 ;;
+        *) echo 'Usage: install.sh [--runtimes] [--with-maven]' >&2; exit 2 ;;
+    esac
+done
+if [[ $mode == --runtimes ]]; then
+    cd "$HOME"
+    setup_runtimes
+    echo 'Runtime defaults configured. Start a new shell with mise activated.'
+    exit 0
+fi
+
+check_nvim() {
+    nvim --headless -u NONE -i NONE --noplugin '+if !has("nvim-0.12") | cquit 1 | endif' +qa ||
+        { echo 'Neovim 0.12+ required. Upgrade nvim on PATH and rerun.' >&2; exit 1; }
+}
+if command -v nvim >/dev/null; then check_nvim; fi
 
 if [[ $(uname -s) == Linux ]]; then
     if command -v apt-get >/dev/null; then
@@ -78,9 +151,17 @@ if ! command -v brew >/dev/null; then
         if [[ -x $candidate ]]; then eval "$("$candidate" shellenv)"; break; fi
     done
 fi
-brew install neovim git curl ripgrep fd fzf lazygit make unzip gzip node@24 python@3.13 go openjdk@25 maven clang-format
-if [[ $(uname -s) == Darwin ]]; then brew install pngpaste; fi
+# Respect tools already supplied by MacPorts, Xcode or a user install.
+missing=()
+for pair in nvim:neovim git curl rg:ripgrep fd fzf lazygit make unzip gzip go clang-format; do
+    command -v "${pair%%:*}" >/dev/null || missing+=("${pair##*:}")
+done
+if (("${#missing[@]}")); then brew install "${missing[@]}"; fi
+if [[ $(uname -s) == Darwin ]] && ! command -v pngpaste >/dev/null; then
+    brew install pngpaste || echo 'Optional pngpaste unavailable.' >&2
+fi
 
+check_nvim
 brew_prefix=$(brew --prefix)
 shellenv_line="eval \"\$(\"$brew_prefix/bin/brew\" shellenv)\""
 login_shell=${SHELL:-/bin/bash}
@@ -99,14 +180,11 @@ for profile in "${profiles[@]}"; do
     touch "$profile"
     if ! grep -Fqx "$shellenv_line" "$profile"; then printf '\n%s\n' "$shellenv_line" >> "$profile"; fi
 done
-node_prefix=$(brew --prefix node@24)
-python_prefix=$(brew --prefix python@3.13)
-java_prefix=$(brew --prefix openjdk@25)
-export JAVA_HOME="$java_prefix/libexec/openjdk.jdk/Contents/Home"
-if [[ $(uname -s) == Linux ]]; then export JAVA_HOME="$java_prefix/libexec"; fi
-export PATH="$node_prefix/bin:$python_prefix/libexec/bin:$JAVA_HOME/bin:$brew_prefix/bin:$brew_prefix/sbin:$PATH"
-export SUNGP_INSTALL_PATH="$node_prefix/bin:$python_prefix/libexec/bin:$JAVA_HOME/bin:$brew_prefix/bin:$brew_prefix/sbin"
-export SUNGP_INSTALL_JAVA_HOME="$JAVA_HOME"
+cd "$HOME"
+setup_runtimes
+SUNGP_INSTALL_PATH="$SUNGP_INSTALL_PATH:$brew_prefix/bin"
+if [[ -d $brew_prefix/sbin ]]; then SUNGP_INSTALL_PATH="$SUNGP_INSTALL_PATH:$brew_prefix/sbin"; fi
+export PATH="$SUNGP_INSTALL_PATH:$PATH"
 
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/nvim"
 data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/nvim"
@@ -118,7 +196,9 @@ if ! mkdir "$data_dir/install.lock"; then
 fi
 install_lock="$data_dir/install.lock"
 mkdir -p "$(dirname "$config_dir")"
-if [[ -d $config_dir/.git ]] && [[ $(git -C "$config_dir" remote get-url origin) =~ github.com[:/]sung2708/nvim-config(\.git)?$ ]]; then
+if [[ -L $config_dir/lua && -f $config_dir/bin/bootstrap.lua && -f $config_dir/init.lua ]]; then
+    echo "Using linked Neovim configuration at $config_dir"
+elif [[ -d $config_dir/.git ]] && [[ $(git -C "$config_dir" remote get-url origin) =~ github.com[:/]sung2708/nvim-config(\.git)?$ ]]; then
     [[ -f $config_dir/bin/bootstrap.lua ]] || { echo 'Update this checkout to include bin/bootstrap.lua, then rerun.' >&2; exit 1; }
 else
     staging=$(mktemp -d "$(dirname "$config_dir")/nvim-install.XXXXXX")
@@ -151,5 +231,5 @@ nvim --headless -u NONE -i NONE -l "$config_dir/bin/bootstrap.lua" --plugins
 nvim --headless -u NONE -i NONE -l "$config_dir/bin/bootstrap.lua"
 activated=0
 backup=''
-printf '\nInstalled. Open Neovim: %s/bin/nvim .\n' "$brew_prefix"
+printf '\nInstalled. Open Neovim: %s .\n' "$(command -v nvim)"
 printf 'Open a new terminal to use nvim from PATH.\n'

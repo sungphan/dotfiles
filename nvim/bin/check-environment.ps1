@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Continue"
 
 $required = @("nvim", "git", "curl", "rg", "fzf", "unzip")
-$optional = @("fd", "lazygit", "tree-sitter", "make", "zig", "g++", "node", "npm", "codex", "codex-acp", "python", "go", "java")
+$optional = @("fd", "lazygit", "tree-sitter", "make", "zig", "g++", "mise", "uv", "node", "npm", "pnpm", "codex", "codex-acp", "python", "go", "java", "mvn")
 if ($IsMacOS) {
     $optional += "pngpaste"
 }

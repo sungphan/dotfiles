@@ -18,7 +18,6 @@ end
 local lockfile = root .. "/lazy-lock.json"
 local lock_lines = vim.fn.readfile(lockfile)
 local temporary_files = {}
-local lock_restored
 local function stage_file(path, lines)
     local fd, temporary = vim.uv.fs_mkstemp(path .. ".XXXXXX")
     assert(fd, temporary)
@@ -47,7 +46,7 @@ local ok, err = xpcall(function()
     )
     -- Use the new toolchain during setup without replacing the previous config yet.
     assert(loadstring(table.concat(lines, "\n"), "@installer toolchain"))()
-    package.loaded["config.toolchain"] = true
+    vim.g.sungp_install_lockfile = stage_file(vim.fn.tempname(), lock_lines)
     -- The installer waits for parsers explicitly instead of starting background jobs.
     package.loaded["integrations.treesitter"] = {}
     vim.o.loadplugins = true
@@ -61,7 +60,7 @@ local ok, err = xpcall(function()
     local lazy = require("lazy")
     if arg[1] == "--plugins" then
         lazy.install({ wait = true, show = false })
-        vim.fn.writefile(lock_lines, root .. "/lazy-lock.json")
+        assert(vim.fn.writefile(lock_lines, vim.g.sungp_install_lockfile) == 0)
         lazy.restore({ wait = true, show = false })
     end
     local plugins = require("lazy.core.config").plugins
@@ -177,11 +176,9 @@ local ok, err = xpcall(function()
     end
     local report = vim.fn.stdpath("data") .. "/nvim-config/install-report.json"
     vim.fn.mkdir(vim.fn.fnamemodify(report, ":h"), "p")
-    local toolchain = root .. "/lua/config/toolchain.lua"
+    local toolchain = vim.fn.stdpath("data") .. "/nvim-config/toolchain.lua"
     local toolchain_temp = stage_file(toolchain, lines)
     local report_temp = stage_file(report, { vim.json.encode(receipt) })
-    assert(vim.fn.writefile(lock_lines, lockfile) == 0)
-    lock_restored = true
     assert(vim.uv.fs_rename(toolchain_temp, toolchain))
     local published, report_error = vim.uv.fs_rename(report_temp, report)
     if published then
@@ -192,9 +189,6 @@ local ok, err = xpcall(function()
 end, debug.traceback)
 for _, temporary in ipairs(temporary_files) do
     vim.uv.fs_unlink(temporary)
-end
-if not lock_restored then
-    vim.fn.writefile(lock_lines, lockfile)
 end
 if not ok then
     io.stderr:write(tostring(err) .. "\n")

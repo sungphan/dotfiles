@@ -25,7 +25,7 @@ for command_name in nvim git curl rg fzf unzip; do
     check_required "$command_name"
 done
 
-for command_name in fd lazygit tree-sitter make cc clang gcc node npm codex codex-acp python3 go java; do
+for command_name in fd lazygit tree-sitter make cc clang gcc mise uv node npm pnpm mvn codex codex-acp python3 go java; do
     check_optional "$command_name"
 done
 

@@ -120,16 +120,24 @@ end
 prepend_path(mason_bin)
 if vim.fn.has("win32") == 0 then
     prepend_path(vim.env.UV_TOOL_BIN_DIR or vim.fn.expand("~/.local/bin"))
-    prepend_path((vim.env.VOLTA_HOME or vim.fn.expand("~/.volta")) .. "/bin")
+    prepend_path(vim.fn.expand("~/.local/share/node-cli/bin"))
+    prepend_path((vim.env.CARGO_HOME or vim.fn.expand("~/.cargo")) .. "/bin")
     prepend_path(vim.fn.stdpath("data") .. "/nvim-config/toolchain/node_modules/tree-sitter-cli")
 else
     prepend_path(vim.env.UV_TOOL_BIN_DIR)
 end
 
--- Keep installer-managed runtimes ahead of other package-manager shims.
+-- Bootstrap uses the exact runtimes selected by the installer.
 local toolchain_paths = vim.g.sungp_toolchain_paths or {}
 for index = #toolchain_paths, 1, -1 do
     prepend_path(toolchain_paths[index])
+end
+
+-- In normal sessions mise selects per-project versions, falling back to PATH.
+if not vim.g.sungp_install_lockfile then
+    local data = vim.fn.has("win32") == 1 and vim.env.LOCALAPPDATA
+        or vim.env.XDG_DATA_HOME or vim.fn.expand("~/.local/share")
+    prepend_path((vim.env.MISE_DATA_DIR or (data .. "/mise")) .. "/shims")
 end
 
 -- No plugin in this config is a Python remote plugin. Without an explicit

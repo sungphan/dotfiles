@@ -153,6 +153,15 @@ function M.setup()
             end
         end,
     })
+    vim.api.nvim_create_autocmd("TermClose", {
+        group = group,
+        callback = function(event)
+            local session = by_buffer[event.buf]
+            if session then
+                session.ui:hide()
+            end
+        end,
+    })
 end
 
 return M

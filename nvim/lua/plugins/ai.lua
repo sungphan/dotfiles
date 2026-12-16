@@ -511,8 +511,8 @@ return {
                 servers = {
                     exa = {
                         cmd = vim.fn.has("win32") == 1
-                                and { "cmd.exe", "/d", "/s", "/c", "npx", "-y", "exa-mcp-server" }
-                            or { "npx", "-y", "exa-mcp-server" },
+                                and { "cmd.exe", "/d", "/s", "/c", "npx", "-y", "exa-mcp-server@3.5.2" }
+                            or { "npx", "-y", "exa-mcp-server@3.5.2" },
                         env = {
                             EXA_API_KEY = vim.env.EXA_API_KEY,
                         },
@@ -521,8 +521,8 @@ return {
                     -- with /mcp; an optional CONTEXT7_API_KEY raises rate limits.
                     context7 = {
                         cmd = vim.fn.has("win32") == 1
-                                and { "cmd.exe", "/d", "/s", "/c", "npx", "-y", "@upstash/context7-mcp@4" }
-                            or { "npx", "-y", "@upstash/context7-mcp@4" },
+                                and { "cmd.exe", "/d", "/s", "/c", "npx", "-y", "@upstash/context7-mcp@4.9.11" }
+                            or { "npx", "-y", "@upstash/context7-mcp@4.9.11" },
                         env = {
                             CONTEXT7_API_KEY = vim.env.CONTEXT7_API_KEY,
                         },
@@ -616,8 +616,14 @@ return {
             },
             prompt_library = selection_actions.prompt_library(),
             rules = {
+                project_tooling = {
+                    parser = "none",
+                    files = { "~/.agents/skills/project-tooling/SKILL.md" },
+                },
                 opts = {
+                    inline = { autoload = ai_skills.rules },
                     chat = {
+                        autoload = ai_skills.rules,
                         autoload_groups_in_prompt_library = true,
                         -- ACP agents already read AGENTS.md / CLAUDE.md themselves;
                         -- adding them again only spends tokens.

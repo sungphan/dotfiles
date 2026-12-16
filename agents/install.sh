@@ -33,3 +33,17 @@ for target in "${targets[@]}"; do
     done
     echo "linked $(find "$target" -maxdepth 1 -type l | wc -l | tr -d ' ') skills in $target"
 done
+
+# Only replace links created by the previous installer. Each profile owns its copy.
+defaults="${src%/*}/project-defaults.md"
+for file in "$HOME/.codex/AGENTS.md" "$HOME/.claude/CLAUDE.md" \
+            "$HOME/.claude-personal/CLAUDE.md" "$HOME/.pi/agent/AGENTS.md"; do
+    [[ -d ${file%/*} ]] || continue
+    if [[ -L $file && $(readlink "$file") == "$defaults" ]]; then
+        tmp=$(mktemp "$file.XXXXXX")
+        cat "$defaults" > "$tmp"
+        mv -f "$tmp" "$file"
+    elif [[ ! -e $file && ! -L $file ]]; then
+        cp -n "$defaults" "$file"
+    fi
+done
