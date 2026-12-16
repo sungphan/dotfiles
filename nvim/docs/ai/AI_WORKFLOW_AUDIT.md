@@ -25,7 +25,6 @@ or printed; only the names of credential stores and whether they are signed in.
 | Codex `codex` / `codex-acp` | 0.172.0 / 2.12.1 | Signed in with ChatGPT |
 | Antigravity `agy` | 1.5.21 | ACP adapter `antigravity` |
 | Gemini CLI | 0.72.0 | Personal sign-in retired; routed to Antigravity |
-| Pi `pi` | 1.3.0 | No provider signed in; only a custom Ollama provider (Ollama not running) |
 | gh | 2.103.2 | Signed in, scopes include `repo` |
 | ripgrep / fd | 15.2 / 10.5 | Installed |
 | ast-grep, VectorCode, OpenCode | — | Not installed |
@@ -74,6 +73,6 @@ HTTP adapter for inline edits.
 
 1. Shared skills + `AGENTS.md` (highest value, no new dependencies).
 2. HTTP providers with Keychain keys, unified backend picker, chat winbar.
-3. Context7 in CodeCompanion, Codex and Claude; Pi as a CLI agent; ast-grep.
+3. Context7 in CodeCompanion, Codex and Claude; ast-grep.
 4. `#{tests}` / `#{task}` context, five skill-backed workflows, keymaps.
 5. Validation and documentation.

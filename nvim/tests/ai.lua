@@ -324,7 +324,6 @@ local bar = ai_adapters.winbar({
 assert(bar:find("[ACP]", 1, true) and bar:find("Codex · gpt", 1, true) and bar:find("50%% done", 1, true))
 assert(configured[1].opts.display.chat.title.position == "winbar")
 assert(configured[1].opts.adapters.http.copilot and configured[1].opts.adapters.http.openrouter)
-assert(configured[1].opts.interactions.cli.agents.pi.cmd == "pi")
 assert(configured[1].opts.mcp.servers.context7, "Context7 MCP server missing")
 print("PASS HTTP providers, backend picker catalog and chat winbar")
 

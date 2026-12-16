@@ -14,11 +14,9 @@ independent Neovim plugin.
 | CodeCompanion.nvim v20.4 | CC | **Keep, primary UI** | Chat, ACP, CLI interaction, skills, MCP (stdio), winbar, diff review, prompt library all built in. Installed source (`doc/`, `lua/`) used as reference; web mirrors only listed up to v19.22 |
 | CodeCompanion HTTP adapters | CC | **Add** OpenRouter, Anthropic, OpenAI, Gemini (hidden until a key exists); keep Copilot | Built-in adapters with streaming and tools; `env` supports `cmd:` so keys come from Keychain |
 | CodeCompanion ACP | ACP | **Keep** Codex, Claude Personal, Antigravity, Qwen | Agents keep their own tools, skills, MCP and permissions |
-| CodeCompanion CLI interaction | CLI | **Keep**, add Pi and a Claude personal-profile agent | Replaces claudecode.nvim/sidekick-style terminal wrappers; sends `#{this}`, `#{diagnostics}`, `#{tests}`, `#{task}` |
+| CodeCompanion CLI interaction | CLI | **Keep**, add a Claude personal-profile agent | Replaces claudecode.nvim/sidekick-style terminal wrappers; sends `#{this}`, `#{diagnostics}`, `#{tests}`, `#{task}` |
 | Claude Code | ACP + CLI | Keep both | ACP for chat inside CodeCompanion; CLI for hooks, subagents, plan mode |
 | Codex CLI | ACP + CLI | Keep both | Same reasoning; reads `~/.agents/skills` |
-| Pi CLI | CLI | **Add as CLI agent only** | Pi has text/json/RPC modes but no ACP; no provider signed in here, so it is configured, not functionally tested |
-| pi-nvim / pi.nvim | Plugin | Skip | Several unrelated projects share the name; the CodeCompanion CLI interaction already runs Pi in a terminal |
 | sidekick.nvim | Plugin | Skip | Its AI CLI terminal duplicates the CLI interaction; its Copilot Next Edit Suggestions would be the only new feature — revisit if wanted |
 | agentic.nvim | Plugin (ACP) | Skip | A second ACP chat UI; duplicates CodeCompanion |
 | opencode.nvim | Plugin | Skip | OpenCode is not installed; CodeCompanion ships an `opencode` ACP preset if it is added later |
@@ -38,7 +36,6 @@ independent Neovim plugin.
 | CodeCompanion | `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`, `~/.claude-personal/skills`, project `.agents/.claude/.codex/skills` (configured in `ai_skills.dirs()`) | `skills.list()` returned all 10 shared skills |
 | Codex 0.172 | `~/.agents/skills`, `~/.codex/skills`, plugins | `codex exec` listed all 10 shared skills and the `~/.codex/skills` ones, but none that exist only in `~/.claude/skills` |
 | Claude Code 2.1 | `~/.claude/skills` (per profile); follows symlinks | `claude -p` on the personal profile listed all 10 |
-| Pi 1.3 | `~/.agents/skills`, `.agents/skills` (per Pi docs `docs/skills.md`) | **Not functionally tested**: no model provider signed in |
 
 CodeCompanion's built-in `/skills` only loads skills for HTTP adapters (its
 `available_for` checks `adapter.type == "http"`); ACP chats get an instruction
@@ -61,8 +58,5 @@ naming the skill and its `SKILL.md` path instead.
 - agentic.nvim — https://erock-neovimcraft.pgs.sh/plugin/carlos-algms/agentic.nvim
 - Zed ACP editors list — https://zed.dev/acp/editor/neovim
 - opencode.nvim — https://github.com/sudo-tee/opencode.nvim
-- pi-nvim — https://cdn.jsdelivr.net/npm/pi-nvim@0.2.4/README.md
-- pi.nvim — https://github.com/pablopunk/pi.nvim
-- Pi installed docs: `@earendil-works/pi-coding-agent/docs/{skills,mcp,rpc}.md`
 - Agent Skills specification — https://agentskills.io/specification.md
 - Agent Skills repository — https://cdn.jsdelivr.net/gh/agentskills/agentskills@main/README.md

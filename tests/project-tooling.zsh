@@ -4,15 +4,15 @@ root=${0:A:h:h}
 tmp=$(mktemp -d)
 trap 'rm -r -- "$tmp"' EXIT
 export HOME="$tmp"
-mkdir -p "$HOME"/{.codex,.claude-personal,.pi/agent,.local/bin}
-ln -s "$root/agents/project-defaults.md" "$HOME/.pi/agent/AGENTS.md"
+mkdir -p "$HOME"/{.codex,.claude-personal,.local/bin}
+ln -s "$root/agents/project-defaults.md" "$HOME/.claude-personal/CLAUDE.md"
 print keep > "$HOME/.codex/AGENTS.md"
 for run in 1 2; do bash "$root/agents/install.sh" >/dev/null; done
 [[ $(<"$HOME/.codex/AGENTS.md") == keep ]]
 for dir in .agents .claude .claude-personal; do
   [[ "$HOME/$dir/skills/project-tooling" -ef "$root/agents/skills/project-tooling" ]]
 done
-for file in .claude/CLAUDE.md .claude-personal/CLAUDE.md .pi/agent/AGENTS.md; do
+for file in .claude/CLAUDE.md .claude-personal/CLAUDE.md; do
   [[ ! -L "$HOME/$file" ]]
   cmp "$HOME/$file" "$root/agents/project-defaults.md"
 done

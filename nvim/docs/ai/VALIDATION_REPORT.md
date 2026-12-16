@@ -19,12 +19,11 @@ call or real output checked).
 | Codex ACP | Connected | New chat reached `acp_connection:is_connected()`; winbar showed `[ACP] Codex · gpt-6.1-sol` |
 | Claude Personal ACP | Connected | Same check; winbar `[ACP] Claude Personal · default` |
 | Antigravity, Qwen ACP | Configured | Not started (Qwen needs Ollama, which is not running) |
-| CLI agents claude_personal / codex / pi | Configured | Agent definitions validated; terminals not opened headlessly |
+| CLI agents claude_personal / codex | Configured | Agent definitions validated; terminals not opened headlessly |
 | Shared skills in CodeCompanion | Tested | `skills.list()` returns 10/10 |
 | Shared skills in Codex | Tested | `codex exec` listed all 10 |
 | Shared skills in Claude Code (personal) | Tested | `claude -p` listed all 10 (via `~/.claude-personal/skills` symlinks) |
 | Shared skills in Claude Code (default profile) | Configured | Symlinked; profile not signed in. This session's own skill list showed them |
-| Shared skills in Pi | Configured | Pi documents `~/.agents/skills`; no model provider signed in to test |
 | Five workflow prompts | Tested | Each resolves via `action_palette.resolve_from_alias`; each carries its skill |
 | Context7 MCP (server) | Tested | stdio probe: `initialize`, `tools/list` = 2 tools, `resolve-library-id("neovim")` returned `/neovim/neovim` |
 | Context7 via CodeCompanion MCP | Connected | `enable_server("context7")` → ready, tools `context7_resolve-library-id`, `context7_query-docs` registered |
@@ -41,7 +40,6 @@ call or real output checked).
 ## Not verified
 
 - HTTP providers other than Copilot (no keys).
-- Pi end to end (no provider signed in).
 - Live neotest run feeding `#{tests}` into an agent, and an agent fixing it.
 - Interactive UI: pickers, CLI terminals, inline diff acceptance. These need a
   human in a real Neovim window.
@@ -53,8 +51,6 @@ call or real output checked).
 2. **Default Claude profile (optional):** run `claude` and `/login` if you want
    the hook-enabled `claude_code` CLI agent; then `:CodeCompanionCLI Install`
    to add CodeCompanion hooks to `~/.claude/settings.json`.
-3. **Pi (optional):** `pi` → sign in to a provider, or start Ollama for the
-   existing custom provider.
-4. **Context7 key (optional):** set `CONTEXT7_API_KEY` for higher rate limits.
-5. **Try the UI once:** `Space aA`, `Space aW`, `/skill`, `Space aX` after a
+3. **Context7 key (optional):** set `CONTEXT7_API_KEY` for higher rate limits.
+4. **Try the UI once:** `Space aA`, `Space aW`, `/skill`, `Space aX` after a
    failing test run.
