@@ -11,14 +11,28 @@ print("PASS Lua syntax")
 local fixture = vim.fn.tempname() .. "-toolchain"
 vim.fn.mkdir(fixture .. "/first", "p")
 vim.fn.mkdir(fixture .. "/second", "p")
-local original_path = vim.env.PATH
-vim.g.sungp_toolchain_paths = { fixture .. "/first", fixture .. "/second" }
-for _ = 1, 2 do
+vim.fn.mkdir(fixture .. "/mise/shims", "p")
+local original_path, original_mise = vim.env.PATH, vim.env.MISE_DATA_DIR
+-- Keep the host's mise shims out of the result: point mise at the fixture.
+vim.env.MISE_DATA_DIR = fixture .. "/mise"
+local function load_options()
     package.loaded["config.options"] = nil
     require("config.options")
+    return vim.split(vim.env.PATH, package.config:sub(1, 1) == "\\" and ";" or ":", { plain = true })
 end
-local path = vim.split(vim.env.PATH, package.config:sub(1, 1) == "\\" and ";" or ":", { plain = true })
-assert(path[1] == fixture .. "/first" and path[2] == fixture .. "/second")
+-- The installer sets both globals; its exact runtimes must come first.
+vim.g.sungp_toolchain_paths = { fixture .. "/first", fixture .. "/second" }
+vim.g.sungp_install_lockfile = fixture .. "/lazy-lock.json"
+load_options()
+local path = load_options()
+assert(path[1] == fixture .. "/first" and path[2] == fixture .. "/second", "installer toolchain is not first on PATH")
+assert(not vim.tbl_contains(path, fixture .. "/mise/shims"), "installer used mise shims instead of its toolchain")
+vim.g.sungp_install_lockfile = nil
+path = load_options()
+assert(
+    path[1] == fixture .. "/mise/shims" and path[2] == fixture .. "/first" and path[3] == fixture .. "/second",
+    "normal sessions must let mise select project runtimes before the installed toolchain"
+)
 local count = 0
 for _, entry in ipairs(path) do
     if entry == fixture .. "/first" then
@@ -26,7 +40,7 @@ for _, entry in ipairs(path) do
     end
 end
 assert(count == 1, "toolchain PATH was duplicated")
-vim.env.PATH, vim.g.sungp_toolchain_paths = original_path, nil
+vim.env.PATH, vim.env.MISE_DATA_DIR, vim.g.sungp_toolchain_paths = original_path, original_mise, nil
 vim.fn.delete(fixture, "rf")
 print("PASS managed toolchain PATH order and idempotency")
 

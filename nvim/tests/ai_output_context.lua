@@ -39,49 +39,63 @@ assert(context.failed_tests("/another") == nil, "another project's results repor
 print("PASS file-level failures, child deduplication, skipped/running and passed results")
 
 local tasks = {}
+-- latest_task resolves task.cwd to a project root, so the fixture needs real repos:
+-- the task project and a nested repository whose tasks must stay private.
+local task_fixture = vim.fn.tempname()
+local task_project, nested_project = task_fixture .. "/project", task_fixture .. "/project/private"
+for _, repo in ipairs({ task_project, nested_project }) do
+    assert(vim.system({ "git", "init", "-q", repo }):wait(5000).code == 0)
+end
 package.loaded["overseer"] = {
     list_tasks = function()
         return tasks
     end,
 }
-local buf = vim.api.nvim_create_buf(false, true)
-vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "rerun failed" })
-tasks = {
-    {
-        id = 1,
-        time_start = 200,
-        name = "rerun build",
-        cwd = "/project",
-        status = "FAILURE",
-        get_bufnr = function()
-            return buf
-        end,
-    },
-    {
-        id = 2,
-        time_start = 100,
-        name = "old lint",
-        cwd = "/project",
-        status = "SUCCESS",
-        get_bufnr = function()
-            return nil
-        end,
-    },
-    { id = 3, name = "never started", status = "PENDING", cwd = "/project" },
-    { id = 4, name = "private build", status = "FAILURE", time_start = 300, cwd = "/project/private" },
-}
+local task_buffers = {}
+local function task(fields, output)
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { output })
+    table.insert(task_buffers, buf)
+    fields.get_bufnr = function()
+        return buf
+    end
+    return fields
+end
+local latest =
+    task({ id = 1, time_start = 200, name = "rerun build", cwd = task_project, status = "FAILURE" }, "rerun failed")
+local older =
+    task({ id = 2, time_start = 100, name = "old lint", cwd = task_project, status = "SUCCESS" }, "OLD_LINT_OUTPUT")
+local pending = task({ id = 3, name = "never started", cwd = task_project, status = "PENDING" }, "PENDING_OUTPUT")
+local private = task(
+    { id = 4, time_start = 300, name = "private build", cwd = nested_project, status = "FAILURE" },
+    "PRIVATE_OUTPUT"
+)
+tasks = { latest, older, pending, private }
 results = { ["/project/private/test.go"] = { status = "failed", short = "private" } }
 assert(context.failed_tests("/project") == nil, "unmarked child test leaked")
-text = context.latest_task("/project")
+text = context.latest_task(task_project)
 assert(
-    text:find("rerun build", 1, true) and text:find("rerun failed", 1, true),
+    text and text:find("Latest task (FAILURE)", 1, true) and text:find("rerun failed", 1, true),
     "task creation order overrides latest run"
 )
-tasks[2].time_start = 200
-assert(context.latest_task("/project") == nil, "ambiguous timestamps silently choose a task")
-tasks = { tasks[3] }
-assert(context.latest_task("/project") == nil, "unstarted task returned as latest output")
-vim.api.nvim_buf_delete(buf, { force = true })
+assert(not text:find("rerun build", 1, true), "task name, which can hold the full command, was shared")
+for _, other in ipairs({ "OLD_LINT_OUTPUT", "PENDING_OUTPUT", "PRIVATE_OUTPUT" }) do
+    assert(not text:find(other, 1, true), "latest task output mixed with " .. other)
+end
+text = context.latest_task(nested_project)
+assert(text and text:find("PRIVATE_OUTPUT", 1, true), "nested project's own task missing")
+assert(not text:find("rerun failed", 1, true), "parent project's task leaked into nested project")
+older.time_start = 200
+local reason
+text, reason = context.latest_task(task_project)
+assert(text == nil and reason:find("same second", 1, true), "ambiguous timestamps silently choose a task")
+tasks = { pending }
+text, reason = context.latest_task(task_project)
+assert(text == nil and reason:find("No Overseer task", 1, true), "unstarted task returned as latest output")
+for _, buf in ipairs(task_buffers) do
+    vim.api.nvim_buf_delete(buf, { force = true })
+end
+vim.fn.delete(task_fixture, "rf")
 print("PASS restarted tasks, pending tasks and ambiguous run times")
 
 local fixture = vim.fn.tempname()

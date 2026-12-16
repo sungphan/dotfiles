@@ -42,11 +42,22 @@ fi''')
 elif [[ $1 == -C ]]; then
     echo https://github.com/sung2708/nvim-config.git
 fi''')
-        self.stub('npm', 'mkdir -p "$3/node_modules/.bin"')
-        self.stub('python3', '''mkdir -p "$3/bin"
-printf '#!/bin/sh\nexit 0\n' > "$3/bin/python"
-chmod +x "$3/bin/python"''')
-        self.stub('nvim', '[[ ${MOCK_FAIL_NVIM:-0} == 0 || ${*: -1} == --plugins ]]')
+        self.stub('npm', 'if [[ $1 == install ]]; then mkdir -p "$3/node_modules/.bin"; fi')
+        # install.sh prefers existing mise and uv; any download means the
+        # fixture no longer matches the installer, so curl fails loudly.
+        self.stub('curl', 'exit 1')
+        self.stub('mise', '''case "$1" in
+    bin-paths) shift; for tool in "$@"; do echo "$MOCK_ROOT/mise/${tool%@*}/bin"; done ;;
+    where) echo "$MOCK_ROOT/mise/${2%@*}" ;;
+esac''')
+        self.stub('uv', '''if [[ $1 == python && $2 == find ]]; then
+    echo "$MOCK_ROOT/uv-python/bin/python3"
+fi''')
+        for command in ('node', 'pnpm', 'python3'):
+            self.stub(command, 'exit 0')
+        self.stub('java', '''[[ $1 == -version ]] && echo 'openjdk version "25.0.0"' >&2
+exit 0''')
+        self.stub_nvim('[[ ${MOCK_FAIL_NVIM:-0} == 0 || ${*: -1} == --plugins ]]')
         self.stub('sudo', '"$@"')
         for command in ['apt-get', 'dnf', 'pacman']:
             self.stub(command, 'exit 0')
@@ -55,6 +66,11 @@ chmod +x "$3/bin/python"''')
         path = self.tools / name
         path.write_text('#!/bin/bash\nprintf "%s %s\\n" "${0##*/}" "$*" >> "$MOCK_LOG"\n' + body + '\n')
         path.chmod(0o755)
+
+    def stub_nvim(self, body):
+        # install.sh probes the version before and after Homebrew; the stage
+        # mocks below only decide the plugin and runtime bootstrap calls.
+        self.stub('nvim', 'if [[ $* == *nvim-0.12* ]]; then exit "${MOCK_OLD_NVIM:-0}"; fi\n' + body)
 
     def install(self, **env):
         return subprocess.run(['/bin/bash', str(SCRIPT)], env=dict(self.env, **env),
@@ -77,7 +93,10 @@ chmod +x "$3/bin/python"''')
         self.assertEqual((self.home / '.bashrc').read_text(), profile)
         self.assertEqual(len(list(config.parent.glob('nvim.backup-*'))), 1)
         self.assertEqual(self.log.read_text().count('git clone'), 1)
-        self.assertEqual(self.log.read_text().count('nvim --headless'), 4)
+        calls = self.log.read_text()
+        self.assertEqual(calls.count('nvim-0.12'), 4)
+        self.assertEqual(calls.count('bin/bootstrap.lua --plugins'), 2)
+        self.assertEqual(calls.count('nvim --headless -u NONE -i NONE -l'), 4)
 
     def test_failed_clone_preserves_config(self):
         config = self.home / 'config/nvim'
@@ -117,7 +136,7 @@ chmod +x "$3/bin/python"''')
         plugins = self.home / 'data/nvim/lazy'
         plugins.mkdir(parents=True)
         (plugins / 'old-plugin').write_text('previous version')
-        self.stub('nvim', '''plugins="$XDG_DATA_HOME/nvim/lazy"
+        self.stub_nvim('''plugins="$XDG_DATA_HOME/nvim/lazy"
 if [[ ${*: -1} == --plugins ]]; then
     mkdir -p "$plugins"
     touch "$plugins/new-plugin"
@@ -142,7 +161,7 @@ fi''')
         config = self.home / 'config/nvim'
         config.mkdir(parents=True)
         (config / 'init.lua').write_text('previous config')
-        self.stub('nvim', '''if [[ ${*: -1} != --plugins ]]; then
+        self.stub_nvim('''if [[ ${*: -1} != --plugins ]]; then
     mv "$XDG_CONFIG_HOME/nvim" "$XDG_CONFIG_HOME/moved-during-setup"
     exit 1
 fi''')
@@ -150,6 +169,14 @@ fi''')
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((config / 'init.lua').read_text(), 'previous config')
         self.assertTrue((config.parent / 'moved-during-setup/bin/bootstrap.lua').is_file())
+
+    def test_old_neovim_stops_before_changes(self):
+        result = self.install(MOCK_OLD_NVIM='1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Neovim 0.12+ required', result.stderr)
+        self.assertNotIn('git clone', self.log.read_text())
+        self.assertFalse((self.home / 'config/nvim').exists())
+        self.assertFalse((self.home / 'data/nvim').exists())
 
     def test_linux_dependencies_and_unsupported_platform(self):
         result = self.install(MOCK_OS='Linux', MOCK_ARCH='x86_64')

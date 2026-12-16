@@ -79,7 +79,17 @@ package.preload.config = function()
     return {}
 end
 package.loaded["config.parsers"] = { "lua", "python" }
-package.loaded.lazy = { install = function() end, restore = function() end, load = function() end }
+-- lazy.nvim writes the staged copy (config.lazy reads vim.g.sungp_install_lockfile), never the repo file.
+local restored_lock
+package.loaded.lazy = {
+    install = function()
+        vim.fn.writefile({ '{"sample":{"commit":"updated"}}' }, vim.g.sungp_install_lockfile)
+    end,
+    restore = function()
+        restored_lock = table.concat(vim.fn.readfile(vim.g.sungp_install_lockfile))
+    end,
+    load = function() end,
+}
 package.loaded["lazy.core.config"] =
     { plugins = { sample = { dir = fixture .. "/plugin" }, ["mason-tool-installer.nvim"] = { virtual = true } } }
 package.loaded["lazy.core.plugin"] = {
@@ -138,15 +148,26 @@ local function execute(expected)
     assert(table.concat(vim.fn.readfile(fixture .. "/lazy-lock.json")):find('"locked"', 1, true), "lockfile changed")
 end
 arg[1] = "--plugins"
-local toolchain = fixture .. "/lua/config/toolchain.lua"
-vim.fn.writefile({ "-- previous toolchain" }, toolchain)
-assert(pcall(dofile, fixture .. "/bin/bootstrap.lua"))
+-- The installer publishes the toolchain in the data folder; the legacy file in the
+-- config checkout is only a fallback that the installer must never rewrite.
+local toolchain = fixture .. "/data/nvim-config/toolchain.lua"
+local legacy_toolchain = fixture .. "/lua/config/toolchain.lua"
+vim.fn.writefile({ "-- previous toolchain" }, legacy_toolchain)
+assert(pcall(dofile, fixture .. "/bin/bootstrap.lua"), table.concat(errors, "\n"))
 assert(installs == 0 and vim.fn.filereadable(report) == 0, "plugin phase ran runtime installers")
-assert(vim.fn.readfile(toolchain)[1] == "-- previous toolchain", "plugin phase replaced the active toolchain")
+assert(vim.fn.filereadable(toolchain) == 0, "plugin phase published a toolchain")
+assert(restored_lock and restored_lock:find('"locked"', 1, true), "lazy restore did not use the locked commits")
+assert(vim.fn.filereadable(vim.g.sungp_install_lockfile) == 0, "staged lockfile was left behind")
 arg[1] = nil
 execute(true)
 assert(installs == #names)
-assert(loadfile(fixture .. "/lua/config/toolchain.lua"), "generated Lua is invalid")
+assert(loadfile(toolchain), "generated Lua is invalid")
+assert(table.concat(vim.fn.readfile(toolchain), "\n"):find(fixture .. "/jdk", 1, true), "toolchain missed JAVA_HOME")
+local receipt = vim.json.decode(table.concat(vim.fn.readfile(report)))
+assert(receipt.java == 25 and vim.deep_equal(receipt.parsers, { "lua", "python" }), "receipt missed Java or parsers")
+for _, name in ipairs(names) do
+    assert(receipt.mason[name] == "1.0", "receipt missed Mason package " .. name)
+end
 execute(true)
 assert(installs == #names, "rerun reinstalled existing Mason packages")
 local installed_toolchain = vim.fn.readfile(toolchain)
@@ -176,6 +197,7 @@ bad_parser, bad_commit = false, true
 execute(false)
 bad_commit, bad_checksum = false, true
 execute(false)
+assert(vim.fn.readfile(legacy_toolchain)[1] == "-- previous toolchain", "installer rewrote the legacy toolchain")
 vim.fn.stdpath, vim.system, vim.cmd, io.stderr = original_stdpath, original_system, original_cmd, original_stderr
 vim.treesitter.language.add = original_add
 vim.fn.delete(fixture, "rf")
