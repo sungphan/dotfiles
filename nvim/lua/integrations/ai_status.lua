@@ -1,4 +1,4 @@
--- Statusline component for CodeCompanion: the active chat's agent/model,
+-- Statusline component for CodeCompanion: the agent/model of an open chat,
 -- a spinner while a request runs, and a flag when an agent waits for you.
 local M = {}
 
@@ -28,7 +28,7 @@ local function on(pattern, callback)
     })
 end
 
-local adapter_names = {}
+local adapter_names, labels = {}, {}
 
 local function adapter_label(data)
     local adapter = data.adapter or {}
@@ -89,8 +89,36 @@ for _, pattern in ipairs({ "CodeCompanionCLIApprovalFinished", "CodeCompanionCLI
 end
 for _, pattern in ipairs({ "CodeCompanionChatModel", "CodeCompanionChatAdapter", "CodeCompanionChatCreated" }) do
     on(pattern, function(data)
-        state.label = adapter_label(data) or state.label
+        local label = adapter_label(data)
+        if label then
+            labels[data.bufnr or 0] = label
+        end
+        state.label = label or state.label
     end)
+end
+on("CodeCompanionChatClosed", function(data)
+    local bufnr = data.bufnr or 0
+    adapter_names[bufnr], labels[bufnr] = nil, nil
+    if next(labels) == nil then
+        state.label = nil
+    end
+end)
+-- Hiding or showing a chat window changes what the statusline shows.
+for _, pattern in ipairs({ "CodeCompanionChatOpened", "CodeCompanionChatHidden" }) do
+    on(pattern, function() end)
+end
+
+---Label of a chat shown in the current tab, preferring the current window.
+---@return string|nil
+local function open_chat_label()
+    local windows = vim.api.nvim_tabpage_list_wins(0)
+    table.insert(windows, 1, vim.api.nvim_get_current_win())
+    for _, win in ipairs(windows) do
+        local buf = vim.api.nvim_win_get_buf(win)
+        if vim.bo[buf].filetype == "codecompanion" then
+            return labels[buf] or state.label
+        end
+    end
 end
 
 ---@return string
@@ -101,17 +129,21 @@ function M.component()
     end
     if state.requests > 0 then
         local frame = spinner[math.floor(vim.uv.hrtime() / 1e8) % #spinner + 1]
-        table.insert(parts, frame .. " " .. (state.label or "AI"))
-    elseif state.label and #parts == 0 then
-        table.insert(parts, "󰚩 " .. state.label)
+        local _, bufnr = next(requests)
+        table.insert(parts, frame .. " " .. (labels[bufnr] or state.label or "AI"))
+    elseif #parts == 0 then
+        local label = open_chat_label()
+        if label then
+            table.insert(parts, "󰚩 " .. label)
+        end
     end
     return table.concat(parts, " ")
 end
 
----Only show once CodeCompanion has been used in this session.
+---Show while a chat is open in this tab or an agent is working or waiting.
 ---@return boolean
 function M.visible()
-    return state.label ~= nil or state.requests > 0 or state.approvals > 0 or state.cli_waiting
+    return state.requests > 0 or state.approvals > 0 or state.cli_waiting or open_chat_label() ~= nil
 end
 
 M._state = state
