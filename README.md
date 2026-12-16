@@ -52,7 +52,7 @@ the regression suite and CI. Run `tests/run.sh` from a `dev` checkout.
 | 🪟 `tmux/`      | `.tmux.conf` — prefix `C-a`, TPM plugins; `~/.config/tmux/` status scripts | `~`                   |
 | 🐚 `zsh/`       | `.zshrc` — Oh My Zsh, Powerlevel10k, fzf, aliases | `~`                  |
 | 📝 `nvim/`      | Neovim config ([its own README](nvim/README.md)) | `~/.config/nvim`      |
-| 🤖 `agents/`    | Shared Agent Skills for Codex, Claude Code, Pi, CodeCompanion; run `agents/install.sh` | `~/.agents/skills`, `~/.claude*/skills` (symlinks) |
+| 🤖 `agents/`    | Shared Agent Skills for Codex, Claude Code, CodeCompanion; run `agents/install.sh` | `~/.agents/skills`, `~/.claude*/skills` (symlinks) |
 | 🌿 `gitconfig/` | `.gitconfig` — delta, nvimdiff, gh login, LFS    | `~`                   |
 | 🦇 `bat/`       | Catppuccin Mocha theme (used by bat **and** delta) | `~/.config/bat`     |
 | 📂 `eza/`       | eza colour theme                                 | `~/.config/eza`       |
@@ -195,8 +195,8 @@ sudo pacman -S --needed zsh tmux git stow fzf fd ripgrep bat eza zoxide \
 
 Run `bash agents/install.sh` after cloning or adding an assistant profile.
 It links the [project-tooling skill](agents/skills/project-tooling/SKILL.md)
-alongside the other shared skills. For existing Codex, Claude Code, Claude
-Personal and Pi profile directories it copies [project defaults](agents/project-defaults.md)
+alongside the other shared skills. For existing Codex, Claude Code and Claude
+Personal profile directories it copies [project defaults](agents/project-defaults.md)
 into independent files. It converts links to the old shared template and leaves
 other files and links alone. Personal edits stay in each profile. The skill
 itself stays linked, so its workflow updates with the repo. For existing custom

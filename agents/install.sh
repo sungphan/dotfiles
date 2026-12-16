@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Link the shared Agent Skills into every agent's discovery folder.
-#   ~/.agents/skills           Codex, Pi, CodeCompanion (Agent Skills standard path)
+#   ~/.agents/skills           Codex, CodeCompanion (Agent Skills standard path)
 #   ~/.claude/skills           Claude Code (does not read ~/.agents/skills)
 #   ~/.claude-personal/skills  Claude Code, personal profile (CLAUDE_CONFIG_DIR)
 # Idempotent. Existing files, directories and custom links are left alone.
@@ -36,8 +36,7 @@ done
 
 # Only replace links created by the previous installer. Each profile owns its copy.
 defaults="${src%/*}/project-defaults.md"
-for file in "$HOME/.codex/AGENTS.md" "$HOME/.claude/CLAUDE.md" \
-            "$HOME/.claude-personal/CLAUDE.md" "$HOME/.pi/agent/AGENTS.md"; do
+for file in "$HOME/.codex/AGENTS.md" "$HOME/.claude/CLAUDE.md" "$HOME/.claude-personal/CLAUDE.md"; do
     [[ -d ${file%/*} ]] || continue
     if [[ -L $file && $(readlink "$file") == "$defaults" ]]; then
         tmp=$(mktemp "$file.XXXXXX")

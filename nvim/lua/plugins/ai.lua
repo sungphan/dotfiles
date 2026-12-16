@@ -664,12 +664,6 @@ return {
                             resume_args = { "--continue" },
                             description = "Claude Code CLI (personal profile)",
                         } or nil,
-                        pi = {
-                            cmd = "pi",
-                            args = {},
-                            resume_args = { "--continue" },
-                            description = "Pi coding agent CLI",
-                        },
                         -- `cmd` must stay "claude" so :CodeCompanionCLI Install hooks match.
                         claude_code = {
                             cmd = "claude",

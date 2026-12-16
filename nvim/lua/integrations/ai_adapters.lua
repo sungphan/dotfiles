@@ -29,7 +29,6 @@ M.cli = {
     { name = "claude_personal", label = "Claude Code CLI (personal)", cmd = "claude" },
     { name = "claude_code", label = "Claude Code CLI", cmd = "claude" },
     { name = "codex", label = "Codex CLI" },
-    { name = "pi", label = "Pi CLI" },
 }
 
 function M.keychain_service(name)

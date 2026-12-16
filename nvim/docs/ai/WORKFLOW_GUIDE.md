@@ -24,7 +24,6 @@ flowchart LR
     subgraph TERM[CLI agents]
         CCLI[Claude Code]
         XCLI[Codex]
-        PI[Pi]
     end
     SK[(~/.agents/skills<br/>shared Agent Skills)]
     MCP[(MCP: Context7, Exa)]
@@ -35,7 +34,7 @@ flowchart LR
     Q --> HTTP & TERM
     Q2 --> CTX --> CC & CLI
     SK -. CodeCompanion /skill .-> CC
-    SK -. native .-> CX & XCLI & PI
+    SK -. native .-> CX & XCLI
     SK -. symlinked into ~/.claude*/skills .-> CP & CCLI
     MCP -. native MCP client .-> CC
     MCP -. own config .-> CX & CP & CCLI & XCLI
@@ -143,7 +142,6 @@ logged in.
 | `#{tests}` / `#{task}` | Real test/task output for agents | `lua/integrations/ai_context/`, neotest consumer in `integrations/neotest.lua`, `interactions.shared.editor_context` | Remove those entries |
 | Workflows | Repeatable flows backed by skills | `workflow_prompt` in `integrations/codecompanion.lua` | Remove the prompt entries |
 | Context7 | Current library docs | see `AI_MCP_SETUP.md` | see `AI_MCP_SETUP.md` |
-| Pi CLI agent | Optional third CLI agent | `interactions.cli.agents.pi` | Remove the entry |
 | ast-grep | Structural search/rewrite | `mason_tools` in `lua/plugins/lsp.lua` | Remove it and `:MasonUninstall ast-grep` |
 
 ## Adding an API key
